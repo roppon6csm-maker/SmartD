@@ -732,7 +732,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.4</div>
+            <div class="version-tag">ver.0.3.5</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -1925,10 +1925,18 @@
         function ttParseReq(artist, allNames) {
             const req = artist.req || '';
             const reqLow = req.toLowerCase();
-            const c = { winStart: null, winEnd: null, deadline: null, softStart: null, pairs: [], near: [], tori: false, beforeTori: false };
+            const c = { winStart: null, winEnd: null, deadline: null, softStart: null, pairs: [], near: [], tori: false, beforeTori: false, durMin: null, adj: [] };
             let m;
             m = req.match(/(\d{1,2}):(\d{2})\s*[〜～~]\s*(\d{1,2}):(\d{2})/);
             if (m) { c.winStart = (+m[1]) * 60 + (+m[2]); c.winEnd = (+m[3]) * 60 + (+m[4]); }
+            m = req.match(/(\d{1,2})時(\d{2})分\s*[～~]/);
+            if (m && c.winStart === null) c.winStart = (+m[1]) * 60 + (+m[2]);
+            m = req.match(/出演時間は\s*(\d+)\s*分/) || req.match(/(\d+)\s*分間/);
+            if (m) c.durMin = parseInt(m[1]);
+            if (/連続/.test(req)) {
+                c.adj = ttFindNames(reqLow, allNames, artist.artist);
+                if (req.indexOf('LIVE-GYM') >= 0 && artist.artist !== 'ヒロユキのLIVE-GYM' && c.adj.indexOf('ヒロユキのLIVE-GYM') < 0) c.adj.push('ヒロユキのLIVE-GYM');
+            }
             m = req.match(/(\d{1,2})時半以降/);
             if (m && c.winStart === null) c.winStart = (+m[1]) * 60 + 30;
             m = req.match(/早くて(\d{1,2})時/);
@@ -1944,13 +1952,24 @@
             if (m && c.deadline === null) c.deadline = (+m[1]) * 60;
             if (/(^|[\s、。／])トリ($|[\s、。／])/.test(req)) c.tori = true;
             if (/(重ならない|被りなし)/.test(req)) {
-                allNames.forEach(n => { if (n !== artist.artist && reqLow.indexOf(n.toLowerCase()) >= 0) c.pairs.push(n); });
-                if (req.indexOf('LIVE-GYM') >= 0) c.pairs.push('ヒロユキのLIVE-GYM');
+                c.pairs = ttFindNames(reqLow, allNames, artist.artist);
+                if (req.indexOf('LIVE-GYM') >= 0 && c.pairs.indexOf('ヒロユキのLIVE-GYM') < 0) c.pairs.push('ヒロユキのLIVE-GYM');
             }
             if (/近い時間/.test(req)) {
-                allNames.forEach(n => { if (n !== artist.artist && reqLow.indexOf(n.toLowerCase()) >= 0) c.near.push(n); });
+                c.near = ttFindNames(reqLow, allNames, artist.artist);
             }
             return c;
+        }
+        function ttFindNames(reqLow, allNames, selfName) {
+            // 長い名前から照合し、一致した部分は消してから短い名前を探す（「DJ107p! feat.あまりりす」の中の「あまりりす」を別組と誤認しないため）
+            let text = reqLow;
+            const found = [];
+            allNames.slice().sort((a, b) => b.length - a.length).forEach(n => {
+                if (n === selfName) return;
+                const idx = text.indexOf(n.toLowerCase());
+                if (idx >= 0) { found.push(n); text = text.slice(0, idx) + ' '.repeat(n.length) + text.slice(idx + n.length); }
+            });
+            return found;
         }
         function ttRowGap(r) {
             return (r.gap === undefined || r.gap === null) ? 20 : r.gap;
@@ -1997,7 +2016,7 @@
             }
             return true;
         }
-        function ttSolveGap(pool, slotCount, startTime, endLimit, isLastGap, prevEntry, state) {
+        function ttSolveGap(pool, slotCount, startTime, endLimit, isLastGap, prevEntry, state, adjPairs) {
             const result = [];
             let cursor = startTime;
             function dfs() {
@@ -2014,6 +2033,18 @@
                 const toriEntry = remaining.find(e => e.c.tori);
                 let cands = remaining.filter(e => ttEntryPlaceable(e, cursor) && ttPairOk(e, cursor, result));
                 if (toriEntry && !(isLastGap && remainingSlots === 1)) cands = cands.filter(e => e !== toriEntry);
+                if (adjPairs && result.length > 0) {
+                    const lastPlaced = result[result.length - 1];
+                    for (const pr of adjPairs) {
+                        let partnerName = null;
+                        if (lastPlaced.name === pr[0]) partnerName = pr[1];
+                        else if (lastPlaced.name === pr[1]) partnerName = pr[0];
+                        if (partnerName) {
+                            const partner = remaining.find(e => e.name === partnerName);
+                            if (partner) cands = cands.filter(e => e === partner);
+                        }
+                    }
+                }
                 const prev = result.length ? result[result.length - 1] : prevEntry;
                 cands.sort((a, b) => {
                     const an = (prev && prev.c.near.indexOf(a.name) >= 0) ? 0 : 1;
@@ -2044,7 +2075,9 @@
             const durMap = {};
             const gapMap = {};
             (ttRows || []).forEach(r => { if (r.kind === 'perf') { durMap[r.uid + '#' + (r.occ || 1)] = r.dur; gapMap[r.uid + '#' + (r.occ || 1)] = ttRowGap(r); } });
-            entries.forEach(e => { const d = durMap[e.uid + '#' + e.occ]; if (d) e.dur = d; const g = gapMap[e.uid + '#' + e.occ]; if (g !== undefined) e.gap = g; });
+            entries.forEach(e => { const d = durMap[e.uid + '#' + e.occ]; if (d) e.dur = d; const g = gapMap[e.uid + '#' + e.occ]; if (g !== undefined) e.gap = g; if (e.c.durMin) e.dur = e.c.durMin; });
+            const adjPairs = [];
+            entries.forEach(e => { (e.c.adj || []).forEach(n => { if (!adjPairs.some(p => (p[0] === e.name && p[1] === n) || (p[0] === n && p[1] === e.name))) adjPairs.push([e.name, n]); }); });
             // 開始の下限と物販終了の上限が両立しない要望は、上限側を緩めて配置できるようにする（違反としては表示側で残る）
             entries.forEach(e => {
                 if (e.c.winStart !== null && e.c.deadline !== null && e.c.winStart > ttEntryLatestStart(e)) {
@@ -2081,7 +2114,7 @@
                 if (blk.row && blk.row.fixed && blk.row.startMin !== null && blk.row.startMin !== undefined) endLimit = blk.row.startMin;
                 if (blk.gap > 0) {
                     const state = { nodes: 0 };
-                    const solved = ttSolveGap(pool, blk.gap, cursor, endLimit, bi === lastGapBlock, prevEntry, state);
+                    const solved = ttSolveGap(pool, blk.gap, cursor, endLimit, bi === lastGapBlock, prevEntry, state, adjPairs);
                     let chosen;
                     if (solved) { chosen = solved; }
                     else {
@@ -2119,7 +2152,7 @@
                 const isPerf = r.kind === 'perf';
                 const numbered = isPerf && TT_NO_NUMBER.indexOf(r.name) < 0;
                 if (numbered) no++;
-                const hasSales = isPerf || r.name !== '調整時間';
+                const hasSales = isPerf || (r.name !== '調整時間' && r.name !== '開場・受付');
                 const g = ttRowGap(r);
                 return { row: r, start: start, end: end, salesStart: hasSales ? end + g : null, salesEnd: hasSales ? end + g + 60 : null, no: numbered ? no : null };
             });
@@ -2167,6 +2200,20 @@
                     if (!((c.salesEnd + 30 <= xc.start) || (xc.salesEnd + 30 <= c.start))) {
                         msgs.push({ i: xi, text: pair[0] + ' は ' + pair[1] + ' と30分以上空ける決めです（開始は ' + pair[1] + ' の物販終了の30分後以降、物販終了は ' + pair[1] + ' の出演開始の30分前まで）' });
                     }
+                });
+            });
+            const adjSeen = {};
+            comp.forEach((c, i) => {
+                if (c.row.kind !== 'perf') return;
+                const a = byUid[c.row.uid];
+                if (!a) return;
+                const cc = ttParseReq(a, names);
+                (cc.adj || []).forEach(n => {
+                    const key = [c.row.name, n].sort().join('|');
+                    if (adjSeen[key]) return;
+                    adjSeen[key] = true;
+                    const j = comp.findIndex(x => x.row.name === n);
+                    if (j >= 0 && Math.abs(j - i) !== 1) msgs.push({ i: i, text: c.row.name + ' は ' + n + ' と連続させる決めですが、離れています' });
                 });
             });
             return msgs;
@@ -2284,7 +2331,7 @@
             const occCount = {};
             const rows = [];
             parsed.forEach(p => {
-                if (p.name === '調整時間') { rows.push({ kind: 'special', uid: null, name: '調整時間', occ: 1, dur: p.dur, gap: 20, fixed: false, startMin: null, _st: p.startMin }); return; }
+                if (p.name === '調整時間' || p.name === '開場・受付') { rows.push({ kind: 'special', uid: null, name: p.name, occ: 1, dur: p.dur, gap: 20, fixed: false, startMin: null, _st: p.startMin }); return; }
                 const a = appState.artists.find(x => x.artist === p.name);
                 if (!a) { errors.push('「' + p.name + '」が見つかりません'); return; }
                 occCount[a.uid] = (occCount[a.uid] || 0) + 1;
