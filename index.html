@@ -700,6 +700,21 @@
             50% { transform: scale(1.02); }
             100% { transform: scale(1); }
         }
+
+        /* ===== タイテ ===== */
+        .tt-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+        .tt-table th, .tt-table td { border: 1px solid #cbd5e0; padding: 4px 5px; text-align: center; vertical-align: middle; }
+        .tt-table th { background: #ebf4ff; color: #2a4365; font-weight: 700; white-space: nowrap; }
+        .tt-table td.tt-name { text-align: left; font-weight: 700; color: #1a202c; min-width: 110px; }
+        .tt-table td.tt-req { text-align: left; font-weight: 400; color: #4a5568; min-width: 130px; white-space: pre-wrap; word-break: break-word; }
+        .tt-table tr.tt-fixed-row { background: #fff8e1; }
+        .tt-table tr.tt-special-row { background: #f7fafc; color: #4a5568; }
+        .tt-table select { font-size: 12px; padding: 3px 2px; border: 1px solid #a0aec0; border-radius: 4px; background: #fff; }
+        .tt-mini-btn { font-size: 11px; padding: 4px 7px; border: 1px solid #a0aec0; border-radius: 5px; background: #fff; color: #2d3748; cursor: pointer; white-space: nowrap; }
+        .tt-mini-btn.tt-on { background: #e8b93c; border-color: #b7791f; color: #5c4303; font-weight: 700; }
+        .tt-warn { color: #c53030; font-weight: 700; }
+        #tt-status { font-size: 12px; line-height: 1.6; color: #2d3748; margin: 8px 2px; white-space: pre-wrap; }
+        #tt-status .tt-warn-line { color: #c53030; }
     </style>
 </head>
 <body>
@@ -710,11 +725,17 @@
             <div class="nav-inline-tabs">
                 <button id="tab-performers" class="nav-tab active" onclick="switchView('performers')">出演者</button>
                 <button id="tab-operation" class="nav-tab" onclick="switchView('operation')">管理表</button>
+                <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.2.21</div>
+            <div class="version-tag">ver.0.3.0</div>
         </div>
     </header>
+    <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
+        <span id="sd-global-notice-text" style="flex:1;"></span>
+        <button type="button" onclick="sdManualDownload()" style="flex:none; background:#2b6cb0; color:#fff; border:none; border-radius:6px; padding:7px 10px; font-size:12px; font-weight:700;">ドライブから読み直す</button>
+    </div>
+
 
     <div id="candidates-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:2000;">
         <div style="background:#fff; margin:4vh auto; width:min(94vw,520px); max-height:92vh; overflow-y:auto; border-radius:12px; padding:14px; box-sizing:border-box;">
@@ -879,6 +900,47 @@
 
     </div>
 
+    <div id="view-timetable" class="view-section">
+        <div style="display:flex; gap:8px; align-items:center; margin:10px 2px 4px;">
+            <button type="button" class="btn-action btn-save" style="flex:1;" onclick="ttConfirmCreate()">タイテ作成</button>
+            <button type="button" class="tt-mini-btn" onclick="ttOpenAddMenu(-1)">＋先頭に行を追加</button>
+        </div>
+        <div id="tt-status"></div>
+        <div class="table-scroll-container" style="max-height: calc(100vh - 170px);">
+            <table class="tt-table">
+                <thead>
+                    <tr>
+                        <th>出番</th>
+                        <th>出演開始</th>
+                        <th>出演終了</th>
+                        <th>時間</th>
+                        <th>出演者名</th>
+                        <th>物販開始</th>
+                        <th>物販終了</th>
+                        <th>要望</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="tt-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="tt-add-overlay" class="modal-overlay" style="z-index: 2600;">
+        <div class="modal-container" style="max-width: 320px;">
+            <div class="modal-title">行を追加</div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:8px;">
+                <button type="button" class="btn-action btn-export" onclick="ttAddSpecial('調整時間')">調整時間</button>
+                <button type="button" class="btn-action btn-export" onclick="ttAddSpecial('ヒロユキのLIVE-GYM')">ヒロユキのLIVE-GYM</button>
+                <button type="button" class="btn-action btn-export" onclick="ttAddSpecial('DJ107p! feat.あまりりす')">DJ107p! feat.あまりりす</button>
+                <button type="button" class="btn-action btn-export" onclick="ttAddSpecial('パピ娘の公開練習')">パピ娘の公開練習</button>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseAddMenu()">やめる</button>
+            </div>
+        </div>
+    </div>
+
     <div id="view-settings" class="view-section">
 
         <div class="settings-group">
@@ -910,6 +972,11 @@
             <button class="btn-action btn-save" id="btn-drive-sync" onclick="sdSaveNow()" style="display:none;">ドライブに保存する</button>
             <button class="btn-action btn-export" id="btn-drive-load" onclick="sdManualDownload()" style="display:none; margin-top:6px;">ドライブから読み直す<small style="display:block; font-size:10px; font-weight:400; opacity:.85; margin-top:2px;">モコの変更を、この端末に取り込みます</small></button>
             <button class="btn-action btn-export" id="btn-drive-check" onclick="sdCheckMocoUpdate()" style="display:none; margin-top:6px;">モコの更新を確認する</button>
+        </div>
+
+        <div class="settings-group">
+            <label class="settings-label">■ 表示</label>
+            <button class="btn-action btn-export" onclick="location.reload()">再読み込み<small style="display:block; font-size:10px; font-weight:400; opacity:.85; margin-top:2px;">画面が古いままのときに、読み込み直します</small></button>
         </div>
 </div>
 
@@ -1068,6 +1135,7 @@
                 }
             }
             if (targetTabName === 'performers') renderPerformersGrid();
+            if (targetTabName === 'timetable') renderTimetable();
             if (targetTabName === 'settings') syncFormStateFromTemplatesArray();
             
             recalculateControls();
@@ -1763,6 +1831,315 @@
         function escapeHtml(s) {
             return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         }
+
+        // ===== タイテ（タイムテーブル） =====
+        let ttRows = null;
+        let ttAddIndex = -1;
+        const TT_START_MIN = 630;        // 10:30
+        const TT_SALES_END_LIMIT = 1380; // 23:00（物販終了の上限）
+        const TT_FLAG = '🙆🏻‍♀️';
+
+        function ttFmt(min) {
+            if (min === null || min === undefined) return '-';
+            return Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0');
+        }
+        function ttLoad() {
+            if (ttRows !== null) return;
+            ttRows = [];
+            try {
+                const raw = localStorage.getItem('sd_timetable');
+                if (raw) { const j = JSON.parse(raw); if (j && Array.isArray(j.rows)) ttRows = j.rows; }
+            } catch (e) { ttRows = []; }
+        }
+        function ttSave() {
+            try { localStorage.setItem('sd_timetable', JSON.stringify({ rows: ttRows })); } catch (e) {}
+        }
+        function ttPerformers() {
+            return appState.artists.filter(a => a.flag === TT_FLAG).slice().sort((x, y) => {
+                const ox = (x.perfOrder === null || x.perfOrder === undefined) ? 9999 : x.perfOrder;
+                const oy = (y.perfOrder === null || y.perfOrder === undefined) ? 9999 : y.perfOrder;
+                return ox - oy;
+            });
+        }
+        function ttParseReq(artist, allNames) {
+            const req = artist.req || '';
+            const reqLow = req.toLowerCase();
+            const c = { winStart: null, winEnd: null, deadline: null, softStart: null, pairs: [], near: [], tori: false };
+            let m;
+            m = req.match(/(\d{1,2}):(\d{2})\s*[〜～~]\s*(\d{1,2}):(\d{2})/);
+            if (m) { c.winStart = (+m[1]) * 60 + (+m[2]); c.winEnd = (+m[3]) * 60 + (+m[4]); }
+            m = req.match(/(\d{1,2})時半以降/);
+            if (m && c.winStart === null) c.winStart = (+m[1]) * 60 + 30;
+            m = req.match(/早くて(\d{1,2})時/);
+            if (m && c.winStart === null) c.winStart = (+m[1]) * 60;
+            m = req.match(/(\d{1,2})時以降がベスト/);
+            if (m) c.softStart = (+m[1]) * 60;
+            m = req.match(/(\d{1,2})時以降/);
+            if (m && c.winStart === null) c.winStart = (+m[1]) * 60;
+            if (/昼以降|昼過ぎ/.test(req) && c.winStart === null) c.winStart = 720;
+            m = req.match(/(\d{1,2}):(\d{2})完徹/);
+            if (m) c.deadline = (+m[1]) * 60 + (+m[2]);
+            m = req.match(/(\d{1,2})時までの物販終了/);
+            if (m && c.deadline === null) c.deadline = (+m[1]) * 60;
+            if (/(^|[\s、。／])トリ($|[\s、。／])/.test(req)) c.tori = true;
+            if (/(重ならない|被りなし)/.test(req)) {
+                allNames.forEach(n => { if (n !== artist.artist && reqLow.indexOf(n.toLowerCase()) >= 0) c.pairs.push(n); });
+                if (req.indexOf('LIVE-GYM') >= 0) c.pairs.push('ヒロユキのLIVE-GYM');
+            }
+            if (/近い時間/.test(req)) {
+                allNames.forEach(n => { if (n !== artist.artist && reqLow.indexOf(n.toLowerCase()) >= 0) c.near.push(n); });
+            }
+            return c;
+        }
+        function ttEntryLatestStart(e) {
+            let latest = TT_SALES_END_LIMIT - 80 - e.dur;
+            if (e.c.winEnd !== null) latest = Math.min(latest, e.c.winEnd - e.dur);
+            if (e.c.deadline !== null) latest = Math.min(latest, e.c.deadline - 80 - e.dur);
+            return latest;
+        }
+        function ttEntryPlaceable(e, t) {
+            if (e.c.winStart !== null && t < e.c.winStart) return false;
+            if (t > ttEntryLatestStart(e)) return false;
+            return true;
+        }
+        function ttSolveGap(pool, slotCount, startTime, endLimit, isLastGap, prevEntry, state) {
+            const result = [];
+            let cursor = startTime;
+            function dfs() {
+                if (result.length === slotCount) return true;
+                if (state.nodes > 200000) return false;
+                state.nodes++;
+                const remainingSlots = slotCount - result.length;
+                const remaining = pool.filter(e => !e.used);
+                for (const e of remaining) { if (ttEntryLatestStart(e) < cursor) return false; }
+                if (endLimit !== null) {
+                    const durs = remaining.map(e => e.dur).sort((a, b) => a - b).slice(0, remainingSlots);
+                    if (cursor + durs.reduce((s, d) => s + d, 0) > endLimit) return false;
+                }
+                const toriEntry = remaining.find(e => e.c.tori);
+                let cands = remaining.filter(e => ttEntryPlaceable(e, cursor));
+                if (toriEntry && !(isLastGap && remainingSlots === 1)) cands = cands.filter(e => e !== toriEntry);
+                const prev = result.length ? result[result.length - 1] : prevEntry;
+                cands.sort((a, b) => {
+                    const an = (prev && prev.c.near.indexOf(a.name) >= 0) ? 0 : 1;
+                    const bn = (prev && prev.c.near.indexOf(b.name) >= 0) ? 0 : 1;
+                    if (an !== bn) return an - bn;
+                    return ttEntryLatestStart(a) - ttEntryLatestStart(b);
+                });
+                for (const e of cands) {
+                    e.used = true; result.push(e);
+                    const saved = cursor; cursor += e.dur;
+                    if (dfs()) return true;
+                    cursor = saved; result.pop(); e.used = false;
+                    if (state.nodes > 200000) return false;
+                }
+                return false;
+            }
+            return dfs() ? result.slice() : null;
+        }
+        function ttBuildSolvedRows() {
+            ttLoad();
+            const perfs = ttPerformers();
+            const names = perfs.map(a => a.artist);
+            const entries = [];
+            perfs.forEach(a => {
+                const n = (String(a.count) === '2') ? 2 : 1;
+                for (let i = 0; i < n; i++) entries.push({ uid: a.uid, name: a.artist, occ: i + 1, dur: 20, c: ttParseReq(a, names), used: false });
+            });
+            const durMap = {};
+            (ttRows || []).forEach(r => { if (r.kind === 'perf') durMap[r.uid + '#' + (r.occ || 1)] = r.dur; });
+            entries.forEach(e => { const d = durMap[e.uid + '#' + e.occ]; if (d) e.dur = d; });
+            // 開始の下限と物販終了の上限が両立しない要望は、上限側を緩めて配置できるようにする（違反としては表示側で残る）
+            entries.forEach(e => {
+                if (e.c.winStart !== null && e.c.deadline !== null && e.c.winStart > ttEntryLatestStart(e)) {
+                    e.c = Object.assign({}, e.c, { deadline: null });
+                }
+            });
+            const entryMap = {}; entries.forEach(e => entryMap[e.uid + '#' + e.occ] = e);
+            const old = ttRows || [];
+            const fixedKeys = new Set(old.filter(r => r.fixed && r.kind === 'perf').map(r => r.uid + '#' + (r.occ || 1)));
+            const pool = entries.filter(e => !fixedKeys.has(e.uid + '#' + e.occ));
+            const blocks = [];
+            let gap = 0;
+            old.forEach(r => {
+                if (r.kind === 'perf' && !r.fixed) { gap++; }
+                else { blocks.push({ gap: gap, row: r }); gap = 0; }
+            });
+            blocks.push({ gap: gap, row: null });
+            if (old.length === 0) { blocks.length = 0; blocks.push({ gap: pool.length, row: null }); }
+            let totalSlots = blocks.reduce((s, b) => s + b.gap, 0);
+            let diff = pool.length - totalSlots;
+            for (let bi = blocks.length - 1; bi >= 0 && diff !== 0; bi--) {
+                if (diff > 0) { blocks[bi].gap += diff; diff = 0; }
+                else { const take = Math.min(blocks[bi].gap, -diff); blocks[bi].gap -= take; diff += take; }
+            }
+            let lastGapBlock = -1;
+            blocks.forEach((b, i) => { if (b.gap > 0) lastGapBlock = i; });
+            const out = [];
+            let cursor = TT_START_MIN;
+            let prevEntry = null;
+            let failed = false;
+            blocks.forEach((blk, bi) => {
+                let endLimit = null;
+                if (blk.row && blk.row.fixed && blk.row.startMin !== null && blk.row.startMin !== undefined) endLimit = blk.row.startMin;
+                if (blk.gap > 0) {
+                    const state = { nodes: 0 };
+                    const solved = ttSolveGap(pool, blk.gap, cursor, endLimit, bi === lastGapBlock, prevEntry, state);
+                    let chosen;
+                    if (solved) { chosen = solved; }
+                    else {
+                        failed = true;
+                        chosen = pool.filter(e => !e.used).slice(0, blk.gap);
+                        chosen.forEach(e => e.used = true);
+                        if (bi === lastGapBlock) {
+                            const ti = chosen.findIndex(e => e.c.tori);
+                            if (ti >= 0) { const t = chosen.splice(ti, 1)[0]; chosen.push(t); }
+                        }
+                    }
+                    chosen.forEach(e => {
+                        out.push({ kind: 'perf', uid: e.uid, name: e.name, occ: e.occ, dur: e.dur, fixed: false, startMin: null });
+                        cursor += e.dur; prevEntry = e;
+                    });
+                }
+                if (blk.row) {
+                    const r = blk.row;
+                    const start = (r.fixed && r.startMin !== null && r.startMin !== undefined) ? r.startMin : cursor;
+                    out.push(r);
+                    cursor = start + r.dur;
+                    if (r.kind === 'perf') { const e = entryMap[r.uid + '#' + (r.occ || 1)]; if (e) prevEntry = e; }
+                }
+            });
+            return { rows: out, failed: failed };
+        }
+        function ttComputeRows() {
+            ttLoad();
+            let cursor = TT_START_MIN;
+            let no = 0;
+            return (ttRows || []).map(r => {
+                const start = (r.fixed && r.startMin !== null && r.startMin !== undefined) ? r.startMin : cursor;
+                const end = start + (r.dur || 20);
+                cursor = end;
+                const isPerf = r.kind === 'perf';
+                if (isPerf) no++;
+                const hasSales = isPerf || r.name !== '調整時間';
+                return { row: r, start: start, end: end, salesStart: hasSales ? end + 20 : null, salesEnd: hasSales ? end + 80 : null, no: isPerf ? no : null };
+            });
+        }
+        function ttViolations(comp) {
+            const perfs = ttPerformers();
+            const byUid = {}; perfs.forEach(a => byUid[a.uid] = a);
+            const names = perfs.map(a => a.artist);
+            const perfIdxs = comp.map((c, i) => c.row.kind === 'perf' ? i : -1).filter(i => i >= 0);
+            const lastPerf = perfIdxs.length ? perfIdxs[perfIdxs.length - 1] : -1;
+            const msgs = [];
+            comp.forEach((c, i) => {
+                const r = c.row;
+                if (i > 0 && c.start < comp[i - 1].end) msgs.push({ i: i, text: r.name + '：前の行と時間が重なっています' });
+                if (r.kind !== 'perf') return;
+                const a = byUid[r.uid];
+                if (!a) { msgs.push({ i: i, text: r.name + '：出演者タブに見つかりません' }); return; }
+                const cc = ttParseReq(a, names);
+                if (cc.winStart !== null && c.start < cc.winStart) msgs.push({ i: i, text: r.name + '：開始が要望（' + ttFmt(cc.winStart) + '以降）より早いです' });
+                if (cc.winEnd !== null && c.end > cc.winEnd) msgs.push({ i: i, text: r.name + '：終了が要望（' + ttFmt(cc.winEnd) + 'まで）を超えています' });
+                if (cc.deadline !== null && c.salesEnd > cc.deadline) msgs.push({ i: i, text: r.name + '：物販終了が要望（' + ttFmt(cc.deadline) + 'まで）を超えています' });
+                if (c.salesEnd !== null && c.salesEnd > TT_SALES_END_LIMIT) msgs.push({ i: i, text: r.name + '：物販終了が23:00を超えています' });
+                if (cc.tori && i !== lastPerf) msgs.push({ i: i, text: r.name + '：トリ（一番最後）になっていません' });
+            });
+            return msgs;
+        }
+        function renderTimetable() {
+            ttLoad();
+            const body = document.getElementById('tt-body');
+            const status = document.getElementById('tt-status');
+            if (!body) return;
+            const comp = ttComputeRows();
+            const viols = ttViolations(comp);
+            const violRows = new Set(viols.map(v => v.i));
+            if (!comp.length) {
+                body.innerHTML = '<tr><td colspan="9" style="padding:14px; color:#718096;">まだタイテがありません。「タイテ作成」を押すと、出演者タブの内容から組み立てます。</td></tr>';
+            } else {
+                body.innerHTML = comp.map((c, i) => {
+                    const r = c.row;
+                    const isPerf = r.kind === 'perf';
+                    const a = isPerf ? appState.artists.find(x => x.uid === r.uid) : null;
+                    const req = a ? (a.req || '') : '';
+                    const nameLabel = (isPerf && a && String(a.count) === '2') ? r.name + (r.occ === 2 ? ' ②' : ' ①') : r.name;
+                    const opts = [5, 10, 15, 20, 25, 30].map(v => '<option value="' + v + '"' + (v === r.dur ? ' selected' : '') + '>' + v + '分</option>').join('');
+                    return '<tr class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + '">' +
+                        '<td>' + (isPerf ? c.no : '') + (violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
+                        '<td>' + ttFmt(c.start) + '</td>' +
+                        '<td>' + ttFmt(c.end) + '</td>' +
+                        '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>' +
+                        '<td class="tt-name">' + escapeHtml(nameLabel) + '</td>' +
+                        '<td>' + (c.salesStart !== null ? ttFmt(c.salesStart) : '-') + '</td>' +
+                        '<td>' + (c.salesEnd !== null ? ttFmt(c.salesEnd) : '-') + '</td>' +
+                        '<td class="tt-req">' + escapeHtml(req) + '</td>' +
+                        '<td style="white-space:nowrap;">' +
+                            '<button type="button" class="tt-mini-btn' + (r.fixed ? ' tt-on' : '') + '" onclick="ttToggleFixed(' + i + ')">' + (r.fixed ? '固定中' : '固定') + '</button> ' +
+                            '<button type="button" class="tt-mini-btn" onclick="ttOpenAddMenu(' + i + ')">＋追加</button>' +
+                            (isPerf ? '' : ' <button type="button" class="tt-mini-btn" onclick="ttDeleteRow(' + i + ')">削除</button>') +
+                        '</td></tr>';
+                }).join('');
+            }
+            if (viols.length) {
+                status.innerHTML = viols.map(v => '<div class="tt-warn-line">⚠ ' + escapeHtml(v.text) + '</div>').join('');
+            } else if (comp.length) {
+                const maxSales = Math.max.apply(null, comp.map(c => c.salesEnd || 0));
+                status.textContent = '要望の違反はありません。最後の物販終了は ' + ttFmt(maxSales) + ' です。';
+            } else {
+                status.textContent = '';
+            }
+        }
+        function ttSetDur(i, v) {
+            ttLoad();
+            if (!ttRows[i]) return;
+            ttRows[i].dur = parseInt(v, 10) || 20;
+            ttSave(); renderTimetable();
+        }
+        function ttToggleFixed(i) {
+            ttLoad();
+            const comp = ttComputeRows();
+            const r = ttRows[i];
+            if (!r) return;
+            if (r.fixed) { r.fixed = false; r.startMin = null; }
+            else { r.fixed = true; r.startMin = comp[i].start; }
+            ttSave(); renderTimetable();
+        }
+        function ttDeleteRow(i) {
+            ttLoad();
+            ttRows.splice(i, 1);
+            ttSave(); renderTimetable();
+        }
+        function ttOpenAddMenu(afterIndex) {
+            ttAddIndex = afterIndex;
+            document.getElementById('tt-add-overlay').classList.add('active');
+        }
+        function ttCloseAddMenu() { document.getElementById('tt-add-overlay').classList.remove('active'); }
+        function ttAddSpecial(name) {
+            ttLoad();
+            const row = { kind: 'special', uid: null, name: name, occ: 0, dur: name === '調整時間' ? 10 : 20, fixed: false, startMin: null };
+            ttRows.splice(ttAddIndex + 1, 0, row);
+            ttSave(); ttCloseAddMenu(); renderTimetable();
+        }
+        function ttConfirmCreate() {
+            ttLoad();
+            const hasFixed = (ttRows || []).some(r => r.fixed);
+            document.getElementById('modal-title-node').innerText = 'タイテ作成';
+            document.getElementById('modal-cancel-btn').innerText = 'やめる';
+            document.getElementById('modal-body-node').innerText = hasFixed
+                ? '固定した行はそのままに、それ以外の出演者を要望が成立する並びに組み直します。よろしいですか？'
+                : '出演者タブの出演者を、要望が成立する並びで組み立てます（各行の時間は20分）。よろしいですか？';
+            const btn = document.getElementById('modal-confirm-btn');
+            btn.innerText = 'はい';
+            btn.onclick = () => {
+                closeConfirmationModal();
+                const res = ttBuildSolvedRows();
+                ttRows = res.rows;
+                ttSave(); renderTimetable();
+                showToastBanner(res.failed ? '組み立てましたが、要望を満たせない行があります' : 'タイテを作成しました', 1400);
+            };
+            document.getElementById('global-modal-overlay').classList.add('active');
+        }
     </script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
@@ -1770,7 +2147,7 @@
 const SD_DRIVE_CLIENT_ID = "13131304475-se53hduaifb9r3qot4ahc2lelhtetlds.apps.googleusercontent.com";
 const SD_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const SD_DRIVE_FILE_NAME = "smartd-data.json";
-const SD_DATA_KEYS = ["sd_matrix_artists", "sd_matrix_performers", "sd_matrix_templates", "sd_x_progress"];
+const SD_DATA_KEYS = ["sd_matrix_artists", "sd_matrix_performers", "sd_matrix_templates", "sd_x_progress", "sd_timetable"];
 let sdAccessToken = null;
 let sdTokenExpiresAt = 0;
 let sdDriveFileId = null;
@@ -1800,7 +2177,17 @@ function sdPendingNotice() {
 }
 function sdSetPendingNotice(remote) {
     const at = (remote.notice && remote.notice.at) ? remote.notice.at : remote.savedAt;
-    sdOrigSetItem("sd_pending_notice", JSON.stringify({ at: at, savedAt: remote.savedAt }));
+    sdOrigSetItem("sd_pending_notice", JSON.stringify({ at: at, savedAt: remote.savedAt, kind: remote.notice ? "moco" : "remote" }));
+}
+function sdRenderGlobalNotice(notice) {
+    const bar = document.getElementById("sd-global-notice");
+    if (!bar) return;
+    if (!notice) { bar.style.display = "none"; return; }
+    const txt = document.getElementById("sd-global-notice-text");
+    if (txt) txt.textContent = (notice.kind === "remote")
+        ? "ドライブに新しいデータがあります（" + sdFmtDateTime(notice.at) + "）"
+        : "モコがデータを書き換えました（" + sdFmtDateTime(notice.at) + "）";
+    bar.style.display = "flex";
 }
 function sdClearPendingNotice() { localStorage.removeItem("sd_pending_notice"); }
 
@@ -1817,12 +2204,14 @@ function sdRefreshDriveUI(flash) {
     if (!SD_DRIVE_CLIENT_ID) {
         statusEl.textContent = "未設定（準備中です）";
         [btnLink, btnSync, btnLoad, btnCheck, bandEl, noticeEl].forEach(function(el) { if (el) el.style.display = "none"; });
+        sdRenderGlobalNotice(null);
         return;
     }
     if (!sdIsLinked()) {
         statusEl.textContent = (typeof flash === "string") ? flash : "まだ連携していません。";
         if (btnLink) btnLink.style.display = "";
         [btnSync, btnLoad, btnCheck, bandEl, noticeEl].forEach(function(el) { if (el) el.style.display = "none"; });
+        sdRenderGlobalNotice(null);
         return;
     }
     if (btnLink) btnLink.style.display = "none";
@@ -1835,13 +2224,16 @@ function sdRefreshDriveUI(flash) {
     if (btnCheck) btnCheck.style.display = "";
     const notice = sdPendingNotice();
     if (notice && noticeEl) {
-        noticeEl.textContent = "モコがデータを書き換えました（" + sdFmtDateTime(notice.at) + "）。取り込むには「ドライブから読み直す」を押してください。";
+        noticeEl.textContent = (notice.kind === "remote")
+            ? "ドライブに新しいデータがあります（" + sdFmtDateTime(notice.at) + "）。取り込むには「ドライブから読み直す」を押してください。"
+            : "モコがデータを書き換えました（" + sdFmtDateTime(notice.at) + "）。取り込むには「ドライブから読み直す」を押してください。";
         noticeEl.style.display = "block";
         if (btnLoad) btnLoad.style.display = "";
     } else {
         if (noticeEl) noticeEl.style.display = "none";
         if (btnLoad) btnLoad.style.display = "none";
     }
+    sdRenderGlobalNotice(notice);
     const last = Number(localStorage.getItem("sd_last_saved_at") || 0);
     if (bandEl) {
         if (last) { bandEl.textContent = "最後にドライブへ保存したのは " + sdFmtDateTime(last) + " です"; bandEl.style.display = "block"; }
@@ -2050,12 +2442,9 @@ async function sdCheckRemoteOnStart() {
         const remoteTime = new Date(payload.savedAt).getTime() || 0;
         const localTime = Number(localStorage.getItem("sd_local_updatedAt") || 0);
         if (remoteTime > localTime) {
-            if (payload.notice) { sdSetPendingNotice(payload); sdRefreshDriveUI(); return; }
-            if (sessionStorage.getItem("sd_drive_applied") === payload.savedAt) { sdRefreshDriveUI(); return; }
-            sessionStorage.setItem("sd_drive_applied", payload.savedAt);
-            sdApplyPayload(payload);
-            sdOrigSetItem("sd_last_saved_at", String(remoteTime));
-            location.reload();
+            // 起動時の自動取り込みはしない（ver.0.2.22〜）。必ず伝言で知らせて、読み直しは手動だけにする。
+            sdSetPendingNotice(payload);
+            sdRefreshDriveUI();
             return;
         }
         sdRefreshDriveUI();
