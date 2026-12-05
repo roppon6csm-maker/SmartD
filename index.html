@@ -732,7 +732,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.1</div>
+            <div class="version-tag">ver.0.3.2</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -1951,9 +1951,23 @@
             if (t > ttEntryLatestStart(e)) return false;
             return true;
         }
+        // 前提：次のペアは、相手の出番と最低30分空ける（開始は相手の出番終了+30分以降／物販終了も相手の出番と30分以上）
+        const TT_SEP_PAIRS = [
+            ['DJ107p! feat.あまりりす', 'あまりりす'],
+            ['ヒロユキのLIVE-GYM', 'Marionette in the Mirror'],
+            ['ヒロユキのLIVE-GYM', '心春るり'],
+            ['パピ娘の公開練習', 'パピ娘']
+        ];
+        function ttSepOk(xName, xStart, xSalesEnd, yName, yStart, yEnd) {
+            for (const pair of TT_SEP_PAIRS) {
+                if (xName === pair[0] && yName === pair[1]) {
+                    return (yEnd + 30 <= xStart) || (xSalesEnd + 30 <= yStart);
+                }
+            }
+            return true;
+        }
         function ttPairOk(e, t, placed) {
             // 前提：2回出演は、物販終了から最低1時間空ける
-            // 前提：DJ107p! feat.あまりりす は、あまりりすの出番と最低30分空ける（開始は出番終了+30分以降、物販終了も出番と30分以上）
             const eSalesEnd = t + e.dur + ttRowGap(e) + 60;
             for (const p of placed) {
                 const pSalesEnd = p._start + p.dur + ttRowGap(p) + 60;
@@ -1961,14 +1975,8 @@
                     if (t >= p._start) { if (t < pSalesEnd + 60) return false; }
                     else { if (p._start < eSalesEnd + 60) return false; }
                 }
-                let dj = null, ama = null;
-                if (e.name === 'DJ107p! feat.あまりりす') dj = { s: t, se: eSalesEnd };
-                if (p.name === 'DJ107p! feat.あまりりす') dj = { s: p._start, se: pSalesEnd };
-                if (e.name === 'あまりりす') ama = { s: t, en: t + e.dur };
-                if (p.name === 'あまりりす') ama = { s: p._start, en: p._start + p.dur };
-                if (dj && ama) {
-                    if (!((ama.en + 30 <= dj.s) || (dj.se + 30 <= ama.s))) return false;
-                }
+                if (!ttSepOk(e.name, t, eSalesEnd, p.name, p._start, p._start + p.dur)) return false;
+                if (!ttSepOk(p.name, p._start, pSalesEnd, e.name, t, t + e.dur)) return false;
             }
             return true;
         }
@@ -1987,17 +1995,8 @@
                     if (cursor + durs.reduce((s, d) => s + d, 0) > endLimit) return false;
                 }
                 const toriEntry = remaining.find(e => e.c.tori);
-                const btEntry = remaining.find(e => e.c.beforeTori);
                 let cands = remaining.filter(e => ttEntryPlaceable(e, cursor) && ttPairOk(e, cursor, result));
-                if (isLastGap && remainingSlots === 1) {
-                    if (toriEntry) cands = cands.filter(e => e === toriEntry);
-                    if (btEntry) cands = cands.filter(e => e !== btEntry);
-                } else if (isLastGap && remainingSlots === 2 && btEntry) {
-                    cands = cands.filter(e => e === btEntry);
-                } else {
-                    if (toriEntry) cands = cands.filter(e => e !== toriEntry);
-                    if (btEntry) cands = cands.filter(e => e !== btEntry);
-                }
+                if (toriEntry && !(isLastGap && remainingSlots === 1)) cands = cands.filter(e => e !== toriEntry);
                 const prev = result.length ? result[result.length - 1] : prevEntry;
                 cands.sort((a, b) => {
                     const an = (prev && prev.c.near.indexOf(a.name) >= 0) ? 0 : 1;
@@ -2035,19 +2034,7 @@
                     e.c = Object.assign({}, e.c, { deadline: null });
                 }
             });
-            // 前提：ヒロユキのLIVE-GYMは Marionette in the Mirror／心春るり と同じ条件（開始の下限を引き継ぐ）
-            const byName = {}; entries.forEach(e => { byName[e.name] = e; });
-            if (byName['ヒロユキのLIVE-GYM']) {
-                ['Marionette in the Mirror', '心春るり'].forEach(n => {
-                    const src = byName[n];
-                    if (src && src.c.winStart !== null) {
-                        const lg = byName['ヒロユキのLIVE-GYM'];
-                        lg.c.winStart = (lg.c.winStart === null) ? src.c.winStart : Math.max(lg.c.winStart, src.c.winStart);
-                    }
-                });
-            }
-            // 前提：パピ娘の公開練習はパピ娘（トリ）の直前
-            if (byName['パピ娘の公開練習'] && entries.some(e => e.c.tori)) byName['パピ娘の公開練習'].c.beforeTori = true;
+            // 前提（30分空ける相手）は ttPairOk の TT_SEP_PAIRS で判定する
             const entryMap = {}; entries.forEach(e => entryMap[e.uid + '#' + e.occ] = e);
             const old = ttRows || [];
             const fixedKeys = new Set(old.filter(r => r.fixed && r.kind === 'perf').map(r => r.uid + '#' + (r.occ || 1)));
@@ -2085,12 +2072,6 @@
                         chosen = pool.filter(e => !e.used).slice(0, blk.gap);
                         chosen.forEach(e => e.used = true);
                         if (bi === lastGapBlock) {
-                            const bIdx = chosen.findIndex(e => e.c.beforeTori);
-                            if (bIdx >= 0) {
-                                const b = chosen.splice(bIdx, 1)[0];
-                                const tIdx = chosen.findIndex(e => e.c.tori);
-                                if (tIdx >= 0) chosen.splice(tIdx, 0, b); else chosen.push(b);
-                            }
                             const ti = chosen.findIndex(e => e.c.tori);
                             if (ti >= 0) { const t = chosen.splice(ti, 1)[0]; chosen.push(t); }
                         }
@@ -2135,25 +2116,16 @@
             const msgs = [];
             comp.forEach((c, i) => {
                 const r = c.row;
-                if (i > 0 && c.start < comp[i - 1].end) msgs.push({ i: i, text: r.name + '：前の行と時間が重なっています' });
+                if (i > 0 && c.start < comp[i - 1].end) msgs.push({ i: i, text: r.name + ' の開始時刻が、前の行の出演時間と重なっています' });
                 if (r.kind !== 'perf') return;
                 const a = byUid[r.uid];
-                if (!a) { msgs.push({ i: i, text: r.name + '：出演者タブに見つかりません' }); return; }
+                if (!a) { msgs.push({ i: i, text: r.name + ' が出演者タブに見つかりません' }); return; }
                 const cc = ttParseReq(a, names);
-                if (a.artist === 'ヒロユキのLIVE-GYM') {
-                    ['Marionette in the Mirror', '心春るり'].forEach(n => {
-                        const src = perfs.find(x => x.artist === n);
-                        if (src) {
-                            const sc = ttParseReq(src, names);
-                            if (sc.winStart !== null) cc.winStart = (cc.winStart === null) ? sc.winStart : Math.max(cc.winStart, sc.winStart);
-                        }
-                    });
-                }
-                if (cc.winStart !== null && c.start < cc.winStart) msgs.push({ i: i, text: r.name + '：開始が要望（' + ttFmt(cc.winStart) + '以降）より早いです' });
-                if (cc.winEnd !== null && c.end > cc.winEnd) msgs.push({ i: i, text: r.name + '：終了が要望（' + ttFmt(cc.winEnd) + 'まで）を超えています' });
-                if (cc.deadline !== null && c.salesEnd > cc.deadline) msgs.push({ i: i, text: r.name + '：物販終了が要望（' + ttFmt(cc.deadline) + 'まで）を超えています' });
-                if (c.salesEnd !== null && c.salesEnd > TT_SALES_END_LIMIT) msgs.push({ i: i, text: r.name + '：物販終了が23:00を超えています' });
-                if (cc.tori && i !== lastPerf) msgs.push({ i: i, text: r.name + '：トリ（一番最後）になっていません' });
+                if (cc.winStart !== null && c.start < cc.winStart) msgs.push({ i: i, text: r.name + ' は ' + ttFmt(cc.winStart) + ' 以降の出演希望ですが、' + ttFmt(c.start) + ' 開始になっています' });
+                if (cc.winEnd !== null && c.end > cc.winEnd) msgs.push({ i: i, text: r.name + ' は ' + ttFmt(cc.winEnd) + ' までの出演希望ですが、終了が ' + ttFmt(c.end) + ' になっています' });
+                if (cc.deadline !== null && c.salesEnd > cc.deadline) msgs.push({ i: i, text: r.name + ' は物販終了が ' + ttFmt(cc.deadline) + ' までの希望ですが、' + ttFmt(c.salesEnd) + ' になっています' });
+                if (c.salesEnd !== null && c.salesEnd > TT_SALES_END_LIMIT) msgs.push({ i: i, text: r.name + ' の物販終了が ' + ttFmt(c.salesEnd) + ' で、23:00を超えています' });
+                if (cc.tori && i !== lastPerf) msgs.push({ i: i, text: r.name + ' はトリ（最後の出演）の希望ですが、最後になっていません' });
             });
             // 前提の横断チェック
             const byUidRows = {};
@@ -2166,23 +2138,20 @@
                 const idxs = byUidRows[uid].slice().sort((x, y) => comp[x].start - comp[y].start);
                 for (let k = 1; k < idxs.length; k++) {
                     const prev = comp[idxs[k - 1]], cur = comp[idxs[k]];
-                    if (cur.start < prev.salesEnd + 60) msgs.push({ i: idxs[k], text: cur.row.name + '：2回目の出演は、1回目の物販終了から1時間以上空ける決めです' });
+                    if (cur.start < prev.salesEnd + 60) msgs.push({ i: idxs[k], text: cur.row.name + ' の2回目は、1回目の物販終了（' + ttFmt(prev.salesEnd) + '）から1時間以上空ける決めですが、' + ttFmt(cur.start) + ' 開始になっています' });
                 }
             });
-            const djIdx = comp.findIndex(c => c.row.name === 'DJ107p! feat.あまりりす');
-            if (djIdx >= 0) {
-                const dj = comp[djIdx];
-                comp.forEach((c) => {
-                    if (c.row.name !== 'あまりりす') return;
-                    if (!((c.end + 30 <= dj.start) || (dj.salesEnd + 30 <= c.start))) {
-                        msgs.push({ i: djIdx, text: 'DJ107p! feat.あまりりす：あまりりすの出番と30分以上空ける決めです' });
+            TT_SEP_PAIRS.forEach(pair => {
+                const xi = comp.findIndex(c => c.row.name === pair[0]);
+                if (xi < 0) return;
+                const xc = comp[xi];
+                comp.forEach(c => {
+                    if (c.row.name !== pair[1]) return;
+                    if (!((c.end + 30 <= xc.start) || (xc.salesEnd + 30 <= c.start))) {
+                        msgs.push({ i: xi, text: pair[0] + ' は ' + pair[1] + ' の出演と30分以上空ける決めです（開始は ' + pair[1] + ' の出演終了の30分後以降、物販終了も ' + pair[1] + ' の出演と30分以上空けます）' });
                     }
                 });
-            }
-            const pracIdx = comp.findIndex(c => c.row.name === 'パピ娘の公開練習');
-            if (pracIdx >= 0 && lastPerf >= 0 && pracIdx !== lastPerf - 1) {
-                msgs.push({ i: pracIdx, text: 'パピ娘の公開練習：パピ娘（トリ）の直前に置く決めです' });
-            }
+            });
             return msgs;
         }
         function renderTimetable() {
