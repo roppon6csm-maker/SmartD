@@ -732,7 +732,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.2</div>
+            <div class="version-tag">ver.0.3.3</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -1958,10 +1958,11 @@
             ['ヒロユキのLIVE-GYM', '心春るり'],
             ['パピ娘の公開練習', 'パピ娘']
         ];
-        function ttSepOk(xName, xStart, xSalesEnd, yName, yStart, yEnd) {
+        function ttSepOk(xName, xStart, xSalesEnd, yName, yStart, ySalesEnd) {
+            // 条件：開始時間は相手の物販終了から最低30分空いている事／物販終了は相手の出演開始まで最低30分空けられる時間である事
             for (const pair of TT_SEP_PAIRS) {
                 if (xName === pair[0] && yName === pair[1]) {
-                    return (yEnd + 30 <= xStart) || (xSalesEnd + 30 <= yStart);
+                    return (ySalesEnd + 30 <= xStart) || (xSalesEnd + 30 <= yStart);
                 }
             }
             return true;
@@ -1975,8 +1976,8 @@
                     if (t >= p._start) { if (t < pSalesEnd + 60) return false; }
                     else { if (p._start < eSalesEnd + 60) return false; }
                 }
-                if (!ttSepOk(e.name, t, eSalesEnd, p.name, p._start, p._start + p.dur)) return false;
-                if (!ttSepOk(p.name, p._start, pSalesEnd, e.name, t, t + e.dur)) return false;
+                if (!ttSepOk(e.name, t, eSalesEnd, p.name, p._start, pSalesEnd)) return false;
+                if (!ttSepOk(p.name, p._start, pSalesEnd, e.name, t, eSalesEnd)) return false;
             }
             return true;
         }
@@ -2147,8 +2148,8 @@
                 const xc = comp[xi];
                 comp.forEach(c => {
                     if (c.row.name !== pair[1]) return;
-                    if (!((c.end + 30 <= xc.start) || (xc.salesEnd + 30 <= c.start))) {
-                        msgs.push({ i: xi, text: pair[0] + ' は ' + pair[1] + ' の出演と30分以上空ける決めです（開始は ' + pair[1] + ' の出演終了の30分後以降、物販終了も ' + pair[1] + ' の出演と30分以上空けます）' });
+                    if (!((c.salesEnd + 30 <= xc.start) || (xc.salesEnd + 30 <= c.start))) {
+                        msgs.push({ i: xi, text: pair[0] + ' は ' + pair[1] + ' と30分以上空ける決めです（開始は ' + pair[1] + ' の物販終了の30分後以降、物販終了は ' + pair[1] + ' の出演開始の30分前まで）' });
                     }
                 });
             });
