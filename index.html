@@ -702,14 +702,18 @@
         }
 
         /* ===== タイテ ===== */
-        .tt-table { border-collapse: collapse; width: 100%; font-size: 12px; }
-        .tt-table th, .tt-table td { border: 1px solid #cbd5e0; padding: 4px 5px; text-align: center; vertical-align: middle; }
+        .tt-table { border-collapse: collapse; width: 100%; font-size: 10.5px; }
+        .tt-table th, .tt-table td { border: 1px solid #cbd5e0; padding: 3px 3px; text-align: center; vertical-align: middle; }
         .tt-table th { background: #ebf4ff; color: #2a4365; font-weight: 700; white-space: nowrap; }
-        .tt-table td.tt-name { text-align: left; font-weight: 700; color: #1a202c; min-width: 110px; }
-        .tt-table td.tt-req { text-align: left; font-weight: 400; color: #4a5568; min-width: 130px; white-space: pre-wrap; word-break: break-word; }
+        .tt-table td.tt-name { text-align: left; font-weight: 700; color: #1a202c; min-width: 88px; }
+        .tt-table td.tt-req { text-align: left; font-weight: 400; color: #4a5568; white-space: nowrap; }
         .tt-table tr.tt-fixed-row { background: #fff8e1; }
         .tt-table tr.tt-special-row { background: #f7fafc; color: #4a5568; }
-        .tt-table select { font-size: 12px; padding: 3px 2px; border: 1px solid #a0aec0; border-radius: 4px; background: #fff; }
+        .tt-table select { font-size: 11px; padding: 2px 1px; border: 1px solid #a0aec0; border-radius: 4px; background: #fff; }
+        .tt-drag { cursor: grab; color: #a0aec0; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; padding: 3px 5px !important; }
+        .tt-table tr.tt-dragging { background: #ebf8ff !important; opacity: 0.85; }
+        .tt-tap { color: #2b6cb0; text-decoration: underline dotted; cursor: pointer; }
+        .tt-fixed-tag { font-size: 9px; color: #975a16; background: #fefcbf; border: 1px solid #d69e2e; border-radius: 3px; padding: 0 3px; margin-left: 4px; white-space: nowrap; }
         .tt-mini-btn { font-size: 11px; padding: 4px 7px; border: 1px solid #a0aec0; border-radius: 5px; background: #fff; color: #2d3748; cursor: pointer; white-space: nowrap; }
         .tt-mini-btn.tt-on { background: #e8b93c; border-color: #b7791f; color: #5c4303; font-weight: 700; }
         .tt-warn { color: #c53030; font-weight: 700; }
@@ -728,7 +732,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.0</div>
+            <div class="version-tag">ver.0.3.1</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -910,15 +914,15 @@
             <table class="tt-table">
                 <thead>
                     <tr>
-                        <th>出番</th>
-                        <th>出演開始</th>
-                        <th>出演終了</th>
+                        <th></th>
+                        <th>出<br>番</th>
+                        <th>出演<br>開始</th>
+                        <th>出演<br>終了</th>
                         <th>時間</th>
                         <th>出演者名</th>
-                        <th>物販開始</th>
-                        <th>物販終了</th>
+                        <th>物販<br>開始</th>
+                        <th>物販<br>終了</th>
                         <th>要望</th>
-                        <th>操作</th>
                     </tr>
                 </thead>
                 <tbody id="tt-body"></tbody>
@@ -937,6 +941,46 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseAddMenu()">やめる</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tt-req-overlay" class="modal-overlay" style="z-index: 2600;">
+        <div class="modal-container" style="max-width: 320px;">
+            <div class="modal-title" id="tt-req-title">要望</div>
+            <div class="modal-body" id="tt-req-body" style="text-align:left; white-space:pre-wrap; word-break:break-word;"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseReq()">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tt-action-overlay" class="modal-overlay" style="z-index: 2600;">
+        <div class="modal-container" style="max-width: 320px;">
+            <div class="modal-title" id="tt-action-title">操作</div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:8px;">
+                <button type="button" class="btn-action btn-export" id="tt-action-fixed-btn" onclick="ttActionToggleFixed()">固定する</button>
+                <button type="button" class="btn-action btn-export" onclick="ttActionAddBelow()">下に行を追加</button>
+                <button type="button" class="btn-action btn-export" id="tt-action-del-btn" onclick="ttActionDelete()">この行を削除</button>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseActions()">やめる</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tt-gap-overlay" class="modal-overlay" style="z-index: 2600;">
+        <div class="modal-container" style="max-width: 320px;">
+            <div class="modal-title">物販開始までの空き時間</div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:8px;">
+                <button type="button" class="btn-action btn-export" onclick="ttSetGap(0)">0分（終了すぐ）</button>
+                <button type="button" class="btn-action btn-export" onclick="ttSetGap(5)">5分</button>
+                <button type="button" class="btn-action btn-export" onclick="ttSetGap(10)">10分</button>
+                <button type="button" class="btn-action btn-export" onclick="ttSetGap(15)">15分</button>
+                <button type="button" class="btn-action btn-export" onclick="ttSetGap(20)">20分</button>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseGap()">やめる</button>
             </div>
         </div>
     </div>
@@ -1838,6 +1882,7 @@
         const TT_START_MIN = 630;        // 10:30
         const TT_SALES_END_LIMIT = 1380; // 23:00（物販終了の上限）
         const TT_FLAG = '🙆🏻‍♀️';
+        const TT_NO_NUMBER = ['ヒロユキのLIVE-GYM', 'DJ107p! feat.あまりりす', 'パピ娘の公開練習'];
 
         function ttFmt(min) {
             if (min === null || min === undefined) return '-';
@@ -1864,7 +1909,7 @@
         function ttParseReq(artist, allNames) {
             const req = artist.req || '';
             const reqLow = req.toLowerCase();
-            const c = { winStart: null, winEnd: null, deadline: null, softStart: null, pairs: [], near: [], tori: false };
+            const c = { winStart: null, winEnd: null, deadline: null, softStart: null, pairs: [], near: [], tori: false, beforeTori: false };
             let m;
             m = req.match(/(\d{1,2}):(\d{2})\s*[〜～~]\s*(\d{1,2}):(\d{2})/);
             if (m) { c.winStart = (+m[1]) * 60 + (+m[2]); c.winEnd = (+m[3]) * 60 + (+m[4]); }
@@ -1891,15 +1936,40 @@
             }
             return c;
         }
+        function ttRowGap(r) {
+            return (r.gap === undefined || r.gap === null) ? 20 : r.gap;
+        }
         function ttEntryLatestStart(e) {
-            let latest = TT_SALES_END_LIMIT - 80 - e.dur;
+            const tail = ttRowGap(e) + 60; // 物販終了 = 終了 + 空き + 60分
+            let latest = TT_SALES_END_LIMIT - tail - e.dur;
             if (e.c.winEnd !== null) latest = Math.min(latest, e.c.winEnd - e.dur);
-            if (e.c.deadline !== null) latest = Math.min(latest, e.c.deadline - 80 - e.dur);
+            if (e.c.deadline !== null) latest = Math.min(latest, e.c.deadline - tail - e.dur);
             return latest;
         }
         function ttEntryPlaceable(e, t) {
             if (e.c.winStart !== null && t < e.c.winStart) return false;
             if (t > ttEntryLatestStart(e)) return false;
+            return true;
+        }
+        function ttPairOk(e, t, placed) {
+            // 前提：2回出演は、物販終了から最低1時間空ける
+            // 前提：DJ107p! feat.あまりりす は、あまりりすの出番と最低30分空ける（開始は出番終了+30分以降、物販終了も出番と30分以上）
+            const eSalesEnd = t + e.dur + ttRowGap(e) + 60;
+            for (const p of placed) {
+                const pSalesEnd = p._start + p.dur + ttRowGap(p) + 60;
+                if (p.uid === e.uid) {
+                    if (t >= p._start) { if (t < pSalesEnd + 60) return false; }
+                    else { if (p._start < eSalesEnd + 60) return false; }
+                }
+                let dj = null, ama = null;
+                if (e.name === 'DJ107p! feat.あまりりす') dj = { s: t, se: eSalesEnd };
+                if (p.name === 'DJ107p! feat.あまりりす') dj = { s: p._start, se: pSalesEnd };
+                if (e.name === 'あまりりす') ama = { s: t, en: t + e.dur };
+                if (p.name === 'あまりりす') ama = { s: p._start, en: p._start + p.dur };
+                if (dj && ama) {
+                    if (!((ama.en + 30 <= dj.s) || (dj.se + 30 <= ama.s))) return false;
+                }
+            }
             return true;
         }
         function ttSolveGap(pool, slotCount, startTime, endLimit, isLastGap, prevEntry, state) {
@@ -1917,8 +1987,17 @@
                     if (cursor + durs.reduce((s, d) => s + d, 0) > endLimit) return false;
                 }
                 const toriEntry = remaining.find(e => e.c.tori);
-                let cands = remaining.filter(e => ttEntryPlaceable(e, cursor));
-                if (toriEntry && !(isLastGap && remainingSlots === 1)) cands = cands.filter(e => e !== toriEntry);
+                const btEntry = remaining.find(e => e.c.beforeTori);
+                let cands = remaining.filter(e => ttEntryPlaceable(e, cursor) && ttPairOk(e, cursor, result));
+                if (isLastGap && remainingSlots === 1) {
+                    if (toriEntry) cands = cands.filter(e => e === toriEntry);
+                    if (btEntry) cands = cands.filter(e => e !== btEntry);
+                } else if (isLastGap && remainingSlots === 2 && btEntry) {
+                    cands = cands.filter(e => e === btEntry);
+                } else {
+                    if (toriEntry) cands = cands.filter(e => e !== toriEntry);
+                    if (btEntry) cands = cands.filter(e => e !== btEntry);
+                }
                 const prev = result.length ? result[result.length - 1] : prevEntry;
                 cands.sort((a, b) => {
                     const an = (prev && prev.c.near.indexOf(a.name) >= 0) ? 0 : 1;
@@ -1927,10 +2006,10 @@
                     return ttEntryLatestStart(a) - ttEntryLatestStart(b);
                 });
                 for (const e of cands) {
-                    e.used = true; result.push(e);
+                    e.used = true; e._start = cursor; result.push(e);
                     const saved = cursor; cursor += e.dur;
                     if (dfs()) return true;
-                    cursor = saved; result.pop(); e.used = false;
+                    cursor = saved; result.pop(); e.used = false; delete e._start;
                     if (state.nodes > 200000) return false;
                 }
                 return false;
@@ -1947,14 +2026,28 @@
                 for (let i = 0; i < n; i++) entries.push({ uid: a.uid, name: a.artist, occ: i + 1, dur: 20, c: ttParseReq(a, names), used: false });
             });
             const durMap = {};
-            (ttRows || []).forEach(r => { if (r.kind === 'perf') durMap[r.uid + '#' + (r.occ || 1)] = r.dur; });
-            entries.forEach(e => { const d = durMap[e.uid + '#' + e.occ]; if (d) e.dur = d; });
+            const gapMap = {};
+            (ttRows || []).forEach(r => { if (r.kind === 'perf') { durMap[r.uid + '#' + (r.occ || 1)] = r.dur; gapMap[r.uid + '#' + (r.occ || 1)] = ttRowGap(r); } });
+            entries.forEach(e => { const d = durMap[e.uid + '#' + e.occ]; if (d) e.dur = d; const g = gapMap[e.uid + '#' + e.occ]; if (g !== undefined) e.gap = g; });
             // 開始の下限と物販終了の上限が両立しない要望は、上限側を緩めて配置できるようにする（違反としては表示側で残る）
             entries.forEach(e => {
                 if (e.c.winStart !== null && e.c.deadline !== null && e.c.winStart > ttEntryLatestStart(e)) {
                     e.c = Object.assign({}, e.c, { deadline: null });
                 }
             });
+            // 前提：ヒロユキのLIVE-GYMは Marionette in the Mirror／心春るり と同じ条件（開始の下限を引き継ぐ）
+            const byName = {}; entries.forEach(e => { byName[e.name] = e; });
+            if (byName['ヒロユキのLIVE-GYM']) {
+                ['Marionette in the Mirror', '心春るり'].forEach(n => {
+                    const src = byName[n];
+                    if (src && src.c.winStart !== null) {
+                        const lg = byName['ヒロユキのLIVE-GYM'];
+                        lg.c.winStart = (lg.c.winStart === null) ? src.c.winStart : Math.max(lg.c.winStart, src.c.winStart);
+                    }
+                });
+            }
+            // 前提：パピ娘の公開練習はパピ娘（トリ）の直前
+            if (byName['パピ娘の公開練習'] && entries.some(e => e.c.tori)) byName['パピ娘の公開練習'].c.beforeTori = true;
             const entryMap = {}; entries.forEach(e => entryMap[e.uid + '#' + e.occ] = e);
             const old = ttRows || [];
             const fixedKeys = new Set(old.filter(r => r.fixed && r.kind === 'perf').map(r => r.uid + '#' + (r.occ || 1)));
@@ -1992,12 +2085,18 @@
                         chosen = pool.filter(e => !e.used).slice(0, blk.gap);
                         chosen.forEach(e => e.used = true);
                         if (bi === lastGapBlock) {
+                            const bIdx = chosen.findIndex(e => e.c.beforeTori);
+                            if (bIdx >= 0) {
+                                const b = chosen.splice(bIdx, 1)[0];
+                                const tIdx = chosen.findIndex(e => e.c.tori);
+                                if (tIdx >= 0) chosen.splice(tIdx, 0, b); else chosen.push(b);
+                            }
                             const ti = chosen.findIndex(e => e.c.tori);
                             if (ti >= 0) { const t = chosen.splice(ti, 1)[0]; chosen.push(t); }
                         }
                     }
                     chosen.forEach(e => {
-                        out.push({ kind: 'perf', uid: e.uid, name: e.name, occ: e.occ, dur: e.dur, fixed: false, startMin: null });
+                        out.push({ kind: 'perf', uid: e.uid, name: e.name, occ: e.occ, dur: e.dur, gap: ttRowGap(e), fixed: false, startMin: null });
                         cursor += e.dur; prevEntry = e;
                     });
                 }
@@ -2020,9 +2119,11 @@
                 const end = start + (r.dur || 20);
                 cursor = end;
                 const isPerf = r.kind === 'perf';
-                if (isPerf) no++;
+                const numbered = isPerf && TT_NO_NUMBER.indexOf(r.name) < 0;
+                if (numbered) no++;
                 const hasSales = isPerf || r.name !== '調整時間';
-                return { row: r, start: start, end: end, salesStart: hasSales ? end + 20 : null, salesEnd: hasSales ? end + 80 : null, no: isPerf ? no : null };
+                const g = ttRowGap(r);
+                return { row: r, start: start, end: end, salesStart: hasSales ? end + g : null, salesEnd: hasSales ? end + g + 60 : null, no: numbered ? no : null };
             });
         }
         function ttViolations(comp) {
@@ -2039,12 +2140,49 @@
                 const a = byUid[r.uid];
                 if (!a) { msgs.push({ i: i, text: r.name + '：出演者タブに見つかりません' }); return; }
                 const cc = ttParseReq(a, names);
+                if (a.artist === 'ヒロユキのLIVE-GYM') {
+                    ['Marionette in the Mirror', '心春るり'].forEach(n => {
+                        const src = perfs.find(x => x.artist === n);
+                        if (src) {
+                            const sc = ttParseReq(src, names);
+                            if (sc.winStart !== null) cc.winStart = (cc.winStart === null) ? sc.winStart : Math.max(cc.winStart, sc.winStart);
+                        }
+                    });
+                }
                 if (cc.winStart !== null && c.start < cc.winStart) msgs.push({ i: i, text: r.name + '：開始が要望（' + ttFmt(cc.winStart) + '以降）より早いです' });
                 if (cc.winEnd !== null && c.end > cc.winEnd) msgs.push({ i: i, text: r.name + '：終了が要望（' + ttFmt(cc.winEnd) + 'まで）を超えています' });
                 if (cc.deadline !== null && c.salesEnd > cc.deadline) msgs.push({ i: i, text: r.name + '：物販終了が要望（' + ttFmt(cc.deadline) + 'まで）を超えています' });
                 if (c.salesEnd !== null && c.salesEnd > TT_SALES_END_LIMIT) msgs.push({ i: i, text: r.name + '：物販終了が23:00を超えています' });
                 if (cc.tori && i !== lastPerf) msgs.push({ i: i, text: r.name + '：トリ（一番最後）になっていません' });
             });
+            // 前提の横断チェック
+            const byUidRows = {};
+            comp.forEach((c, i) => {
+                if (c.row.kind !== 'perf') return;
+                if (!byUidRows[c.row.uid]) byUidRows[c.row.uid] = [];
+                byUidRows[c.row.uid].push(i);
+            });
+            Object.keys(byUidRows).forEach(uid => {
+                const idxs = byUidRows[uid].slice().sort((x, y) => comp[x].start - comp[y].start);
+                for (let k = 1; k < idxs.length; k++) {
+                    const prev = comp[idxs[k - 1]], cur = comp[idxs[k]];
+                    if (cur.start < prev.salesEnd + 60) msgs.push({ i: idxs[k], text: cur.row.name + '：2回目の出演は、1回目の物販終了から1時間以上空ける決めです' });
+                }
+            });
+            const djIdx = comp.findIndex(c => c.row.name === 'DJ107p! feat.あまりりす');
+            if (djIdx >= 0) {
+                const dj = comp[djIdx];
+                comp.forEach((c) => {
+                    if (c.row.name !== 'あまりりす') return;
+                    if (!((c.end + 30 <= dj.start) || (dj.salesEnd + 30 <= c.start))) {
+                        msgs.push({ i: djIdx, text: 'DJ107p! feat.あまりりす：あまりりすの出番と30分以上空ける決めです' });
+                    }
+                });
+            }
+            const pracIdx = comp.findIndex(c => c.row.name === 'パピ娘の公開練習');
+            if (pracIdx >= 0 && lastPerf >= 0 && pracIdx !== lastPerf - 1) {
+                msgs.push({ i: pracIdx, text: 'パピ娘の公開練習：パピ娘（トリ）の直前に置く決めです' });
+            }
             return msgs;
         }
         function renderTimetable() {
@@ -2065,20 +2203,18 @@
                     const req = a ? (a.req || '') : '';
                     const nameLabel = (isPerf && a && String(a.count) === '2') ? r.name + (r.occ === 2 ? ' ②' : ' ①') : r.name;
                     const opts = [5, 10, 15, 20, 25, 30].map(v => '<option value="' + v + '"' + (v === r.dur ? ' selected' : '') + '>' + v + '分</option>').join('');
-                    return '<tr class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + '">' +
+                    const reqShort = req ? escapeHtml(req.slice(0, 6)) + '…' : '';
+                    return '<tr data-tt-idx="' + i + '" class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + '">' +
+                        '<td class="tt-drag" data-drag="' + i + '">≡</td>' +
                         '<td>' + (isPerf ? c.no : '') + (violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
                         '<td>' + ttFmt(c.start) + '</td>' +
                         '<td>' + ttFmt(c.end) + '</td>' +
                         '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>' +
-                        '<td class="tt-name">' + escapeHtml(nameLabel) + '</td>' +
-                        '<td>' + (c.salesStart !== null ? ttFmt(c.salesStart) : '-') + '</td>' +
+                        '<td class="tt-name"><span class="tt-tap" onclick="ttOpenActions(' + i + ')">' + escapeHtml(nameLabel) + '</span>' + (r.fixed ? '<span class="tt-fixed-tag">固定</span>' : '') + '</td>' +
+                        '<td>' + (c.salesStart !== null ? '<span class="tt-tap" onclick="ttOpenGap(' + i + ')">' + ttFmt(c.salesStart) + '</span>' : '-') + '</td>' +
                         '<td>' + (c.salesEnd !== null ? ttFmt(c.salesEnd) : '-') + '</td>' +
-                        '<td class="tt-req">' + escapeHtml(req) + '</td>' +
-                        '<td style="white-space:nowrap;">' +
-                            '<button type="button" class="tt-mini-btn' + (r.fixed ? ' tt-on' : '') + '" onclick="ttToggleFixed(' + i + ')">' + (r.fixed ? '固定中' : '固定') + '</button> ' +
-                            '<button type="button" class="tt-mini-btn" onclick="ttOpenAddMenu(' + i + ')">＋追加</button>' +
-                            (isPerf ? '' : ' <button type="button" class="tt-mini-btn" onclick="ttDeleteRow(' + i + ')">削除</button>') +
-                        '</td></tr>';
+                        '<td class="tt-req">' + (req ? '<span class="tt-tap" onclick="ttOpenReq(' + i + ')">' + reqShort + '</span>' : '') + '</td>' +
+                        '</tr>';
                 }).join('');
             }
             if (viols.length) {
@@ -2117,7 +2253,7 @@
         function ttCloseAddMenu() { document.getElementById('tt-add-overlay').classList.remove('active'); }
         function ttAddSpecial(name) {
             ttLoad();
-            const row = { kind: 'special', uid: null, name: name, occ: 0, dur: name === '調整時間' ? 10 : 20, fixed: false, startMin: null };
+            const row = { kind: 'special', uid: null, name: name, occ: 0, dur: name === '調整時間' ? 10 : 20, gap: 20, fixed: false, startMin: null };
             ttRows.splice(ttAddIndex + 1, 0, row);
             ttSave(); ttCloseAddMenu(); renderTimetable();
         }
@@ -2140,6 +2276,99 @@
             };
             document.getElementById('global-modal-overlay').classList.add('active');
         }
+        // ===== タイテ：ポップアップとドラッグ並び替え =====
+        let ttActionIndex = -1;
+        let ttGapIndex = -1;
+        function ttOpenReq(i) {
+            ttLoad();
+            const r = ttRows[i];
+            if (!r || r.kind !== 'perf') return;
+            const a = appState.artists.find(x => x.uid === r.uid);
+            document.getElementById('tt-req-title').textContent = r.name + ' の要望';
+            document.getElementById('tt-req-body').textContent = (a && a.req) ? a.req : '（要望なし）';
+            document.getElementById('tt-req-overlay').classList.add('active');
+        }
+        function ttCloseReq() { document.getElementById('tt-req-overlay').classList.remove('active'); }
+        function ttOpenActions(i) {
+            ttLoad();
+            const r = ttRows[i];
+            if (!r) return;
+            ttActionIndex = i;
+            document.getElementById('tt-action-title').textContent = r.name;
+            document.getElementById('tt-action-fixed-btn').textContent = r.fixed ? '固定を外す' : '固定する';
+            document.getElementById('tt-action-del-btn').style.display = (r.kind === 'perf') ? 'none' : '';
+            document.getElementById('tt-action-overlay').classList.add('active');
+        }
+        function ttCloseActions() { document.getElementById('tt-action-overlay').classList.remove('active'); }
+        function ttActionToggleFixed() {
+            const i = ttActionIndex;
+            ttCloseActions();
+            if (i >= 0) ttToggleFixed(i);
+        }
+        function ttActionAddBelow() {
+            const i = ttActionIndex;
+            ttCloseActions();
+            ttOpenAddMenu(i);
+        }
+        function ttActionDelete() {
+            const i = ttActionIndex;
+            ttCloseActions();
+            if (i >= 0) ttDeleteRow(i);
+        }
+        function ttOpenGap(i) {
+            ttGapIndex = i;
+            document.getElementById('tt-gap-overlay').classList.add('active');
+        }
+        function ttCloseGap() { document.getElementById('tt-gap-overlay').classList.remove('active'); }
+        function ttSetGap(v) {
+            ttLoad();
+            if (ttGapIndex >= 0 && ttRows[ttGapIndex]) ttRows[ttGapIndex].gap = v;
+            ttCloseGap();
+            ttSave(); renderTimetable();
+        }
+        // ドラッグ並び替え（ポインターイベント。掴むのは左端の「≡」）
+        (function() {
+            const body = document.getElementById('tt-body');
+            if (!body) return;
+            let dragTr = null;
+            body.addEventListener('pointerdown', function(e) {
+                const handle = e.target.closest ? e.target.closest('[data-drag]') : null;
+                if (!handle) return;
+                dragTr = handle.closest('tr');
+                if (!dragTr) return;
+                e.preventDefault();
+                dragTr.classList.add('tt-dragging');
+                try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+                function onMove(ev) {
+                    if (!dragTr) return;
+                    const rows = Array.prototype.slice.call(body.querySelectorAll('tr[data-tt-idx]'));
+                    let target = null;
+                    for (const row of rows) {
+                        if (row === dragTr) continue;
+                        const rect = row.getBoundingClientRect();
+                        if (ev.clientY < rect.top + rect.height / 2) { target = row; break; }
+                    }
+                    if (target) { if (target !== dragTr.nextSibling) body.insertBefore(dragTr, target); }
+                    else { body.appendChild(dragTr); }
+                }
+                function onUp() {
+                    handle.removeEventListener('pointermove', onMove);
+                    handle.removeEventListener('pointerup', onUp);
+                    handle.removeEventListener('pointercancel', onUp);
+                    if (!dragTr) return;
+                    dragTr.classList.remove('tt-dragging');
+                    const order = Array.prototype.slice.call(body.querySelectorAll('tr[data-tt-idx]')).map(tr => parseInt(tr.getAttribute('data-tt-idx'), 10));
+                    dragTr = null;
+                    ttLoad();
+                    const oldRows = ttRows;
+                    ttRows = order.map(idx => oldRows[idx]).filter(Boolean);
+                    ttSave(); renderTimetable();
+                }
+                handle.addEventListener('pointermove', onMove);
+                handle.addEventListener('pointerup', onUp);
+                handle.addEventListener('pointercancel', onUp);
+            });
+        })();
     </script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
