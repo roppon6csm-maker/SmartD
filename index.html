@@ -732,7 +732,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.3</div>
+            <div class="version-tag">ver.0.3.4</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -905,9 +905,11 @@
     </div>
 
     <div id="view-timetable" class="view-section">
-        <div style="display:flex; gap:8px; align-items:center; margin:10px 2px 4px;">
+        <div style="display:flex; gap:8px; align-items:center; margin:10px 2px 4px; flex-wrap:wrap;">
             <button type="button" class="btn-action btn-save" style="flex:1;" onclick="ttConfirmCreate()">タイテ作成</button>
             <button type="button" class="tt-mini-btn" onclick="ttOpenAddMenu(-1)">＋先頭に行を追加</button>
+            <button type="button" class="tt-mini-btn" onclick="ttOpenTextImport()">テキストで読み込む</button>
+            <button type="button" class="tt-mini-btn" onclick="ttOpenTextExport()">テキストで書き出す</button>
         </div>
         <div id="tt-status"></div>
         <div class="table-scroll-container" style="max-height: calc(100vh - 170px);">
@@ -941,6 +943,20 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseAddMenu()">やめる</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tt-text-overlay" class="modal-overlay" style="z-index: 2600;">
+        <div class="modal-container" style="max-width: 340px;">
+            <div class="modal-title" id="tt-text-title">テキストで読み込む</div>
+            <div class="modal-body" style="text-align:left;">
+                <textarea id="tt-text-area" rows="12" placeholder="10:30 禁断のティアラ 20分 のように、1行に1組ずつ貼ってください" style="width:100%; box-sizing:border-box; font-size:12px;"></textarea>
+                <div id="tt-text-msg" style="color:#c53030; font-size:12px; margin-top:6px; white-space:pre-wrap;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseText()">やめる</button>
+                <button type="button" class="btn-modal btn-modal-confirm" id="tt-text-ok-btn" onclick="ttTextOk()">読み込む</button>
             </div>
         </div>
     </div>
@@ -2246,6 +2262,101 @@
             };
             document.getElementById('global-modal-overlay').classList.add('active');
         }
+        // ===== タイテ：テキスト読み込み／書き出し =====
+        let ttTextMode = 'import';
+        function ttExportText() {
+            return ttComputeRows().map(c => {
+                let line = ttFmt(c.start) + ' ' + c.row.name + ' ' + (c.row.dur || 20) + '分';
+                const g = ttRowGap(c.row);
+                if (c.row.kind === 'perf' && g !== 20) line += ' 空き' + g + '分';
+                return line;
+            }).join('\n');
+        }
+        function ttParseTextImport(text) {
+            const errors = [];
+            const parsed = [];
+            text.split(/\r?\n/).map(s => s.trim()).filter(s => s.length > 0).forEach((line, li) => {
+                const m = line.match(/^(\d{1,2}):(\d{2})\s+(.+?)\s+(\d+)\s*分(?:\s+空き\s*(\d+)\s*分)?$/);
+                if (!m) { errors.push((li + 1) + '行目：書式が読めませんでした'); return; }
+                parsed.push({ startMin: parseInt(m[1]) * 60 + parseInt(m[2]), name: m[3].trim(), dur: parseInt(m[4]), gap: m[5] ? parseInt(m[5]) : 20 });
+            });
+            if (errors.length > 0) return { rows: null, errors: errors };
+            const occCount = {};
+            const rows = [];
+            parsed.forEach(p => {
+                if (p.name === '調整時間') { rows.push({ kind: 'special', uid: null, name: '調整時間', occ: 1, dur: p.dur, gap: 20, fixed: false, startMin: null, _st: p.startMin }); return; }
+                const a = appState.artists.find(x => x.artist === p.name);
+                if (!a) { errors.push('「' + p.name + '」が見つかりません'); return; }
+                occCount[a.uid] = (occCount[a.uid] || 0) + 1;
+                rows.push({ kind: 'perf', uid: a.uid, name: a.artist, occ: occCount[a.uid], dur: p.dur, gap: p.gap, fixed: false, startMin: null, _st: p.startMin });
+            });
+            if (errors.length > 0) return { rows: null, errors: errors };
+            let cursor = TT_START_MIN;
+            rows.forEach(r => {
+                if (r._st !== cursor) { r.fixed = true; r.startMin = r._st; cursor = r._st + r.dur; }
+                else { cursor += r.dur; }
+                delete r._st;
+            });
+            return { rows: rows, errors: [] };
+        }
+        function ttOpenTextExport() {
+            ttTextMode = 'export';
+            document.getElementById('tt-text-title').innerText = 'テキストで書き出す';
+            document.getElementById('tt-text-ok-btn').innerText = 'コピー';
+            const area = document.getElementById('tt-text-area');
+            area.readOnly = true;
+            area.value = ttExportText();
+            document.getElementById('tt-text-msg').innerText = '';
+            document.getElementById('tt-text-overlay').classList.add('active');
+        }
+        function ttOpenTextImport() {
+            ttTextMode = 'import';
+            document.getElementById('tt-text-title').innerText = 'テキストで読み込む';
+            document.getElementById('tt-text-ok-btn').innerText = '読み込む';
+            const area = document.getElementById('tt-text-area');
+            area.readOnly = false;
+            area.value = '';
+            document.getElementById('tt-text-msg').innerText = '';
+            document.getElementById('tt-text-overlay').classList.add('active');
+        }
+        function ttCloseText() { document.getElementById('tt-text-overlay').classList.remove('active'); }
+        function ttTextOk() {
+            if (ttTextMode === 'export') {
+                const area = document.getElementById('tt-text-area');
+                const done = () => showToastBanner('コピーしました', 1200);
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(area.value).then(done).catch(() => { area.select(); document.execCommand('copy'); done(); });
+                } else { area.select(); document.execCommand('copy'); done(); }
+                ttCloseText();
+                return;
+            }
+            const res = ttParseTextImport(document.getElementById('tt-text-area').value);
+            if (!res.rows) { document.getElementById('tt-text-msg').innerText = res.errors.join('\n'); return; }
+            const apply = () => {
+                ttRows = res.rows;
+                ttSave();
+                ttCloseText();
+                ttRender();
+                showToastBanner('テキストから' + res.rows.length + '行を読み込みました', 1400);
+            };
+            ttLoad();
+            if (ttRows && ttRows.length > 0) {
+                const ov = document.getElementById('global-modal-overlay');
+                const prevZ = ov.style.zIndex;
+                ov.style.zIndex = '2700';
+                document.getElementById('modal-title-node').innerText = '読み込みますか？';
+                document.getElementById('modal-body-node').innerText = '今のタイテは、貼ったテキストの内容に置き換わります。';
+                document.getElementById('modal-cancel-btn').innerText = 'やめる';
+                const btn = document.getElementById('modal-confirm-btn');
+                btn.innerText = 'はい';
+                btn.onclick = () => { ov.style.zIndex = prevZ; cbtn.onclick = prevCancel; closeConfirmationModal(); apply(); };
+                const cbtn = document.getElementById('modal-cancel-btn');
+                const prevCancel = cbtn.onclick;
+                cbtn.onclick = () => { ov.style.zIndex = prevZ; cbtn.onclick = prevCancel; closeConfirmationModal(); };
+                ov.classList.add('active');
+            } else apply();
+        }
+
         // ===== タイテ：ポップアップとドラッグ並び替え =====
         let ttActionIndex = -1;
         let ttGapIndex = -1;
