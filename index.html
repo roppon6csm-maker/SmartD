@@ -732,7 +732,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.7</div>
+            <div class="version-tag">ver.0.3.8</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -2011,6 +2011,10 @@
                     if (t >= p._start) { if (t < pSalesEnd + 60) return false; }
                     else { if (p._start < eSalesEnd + 60) return false; }
                 }
+                // 「○○と重ならない」は、出演＋物販を通して重ならない（同じ人物がいる組同士のため）
+                if ((e.c.pairs && e.c.pairs.indexOf(p.name) >= 0) || (p.c.pairs && p.c.pairs.indexOf(e.name) >= 0)) {
+                    if (t < pSalesEnd && p._start < eSalesEnd) return false;
+                }
                 if (!ttSepOk(e.name, t, eSalesEnd, p.name, p._start, pSalesEnd)) return false;
                 if (!ttSepOk(p.name, p._start, pSalesEnd, e.name, t, eSalesEnd)) return false;
             }
@@ -2031,7 +2035,7 @@
                     if (cursor + durs.reduce((s, d) => s + d, 0) > endLimit) return false;
                 }
                 const toriEntry = remaining.find(e => e.c.tori);
-                let cands = remaining.filter(e => ttEntryPlaceable(e, cursor) && ttPairOk(e, cursor, result));
+                let cands = remaining.filter(e => ttEntryPlaceable(e, cursor) && ttPairOk(e, cursor, (state.placed || []).concat(result)));
                 if (toriEntry && !(isLastGap && remainingSlots === 1)) cands = cands.filter(e => e !== toriEntry);
                 if (adjPairs && result.length > 0) {
                     const lastPlaced = result[result.length - 1];
@@ -2109,11 +2113,12 @@
             let cursor = TT_START_MIN;
             let prevEntry = null;
             let failed = false;
+            const placedAll = [];
             blocks.forEach((blk, bi) => {
                 let endLimit = null;
                 if (blk.row && blk.row.fixed && blk.row.startMin !== null && blk.row.startMin !== undefined) endLimit = blk.row.startMin;
                 if (blk.gap > 0) {
-                    const state = { nodes: 0 };
+                    const state = { nodes: 0, placed: placedAll };
                     const solved = ttSolveGap(pool, blk.gap, cursor, endLimit, bi === lastGapBlock, prevEntry, state, adjPairs);
                     let chosen;
                     if (solved) { chosen = solved; }
@@ -2128,6 +2133,7 @@
                     }
                     chosen.forEach(e => {
                         out.push({ kind: 'perf', uid: e.uid, name: e.name, occ: e.occ, dur: e.dur, gap: ttRowGap(e), fixed: false, startMin: null });
+                        e._start = cursor; placedAll.push(e);
                         cursor += e.dur; prevEntry = e;
                     });
                 }
@@ -2136,7 +2142,7 @@
                     const start = (r.fixed && r.startMin !== null && r.startMin !== undefined) ? r.startMin : cursor;
                     out.push(r);
                     cursor = start + r.dur;
-                    if (r.kind === 'perf') { const e = entryMap[r.uid + '#' + (r.occ || 1)]; if (e) prevEntry = e; }
+                    if (r.kind === 'perf') { const e = entryMap[r.uid + '#' + (r.occ || 1)]; if (e) { e._start = start; placedAll.push(e); prevEntry = e; } }
                 }
             });
             return { rows: out, failed: failed };
@@ -2200,6 +2206,25 @@
                     if (!((c.salesEnd + 30 <= xc.start) || (xc.salesEnd + 30 <= c.start))) {
                         msgs.push({ i: xi, text: pair[0] + ' は ' + pair[1] + ' と30分以上空ける決めです（開始は ' + pair[1] + ' の物販終了の30分後以降、物販終了は ' + pair[1] + ' の出演開始の30分前まで）' });
                     }
+                });
+            });
+            // 「○○と重ならない」：出演＋物販を通して重なっていないか
+            const pairSeen = {};
+            comp.forEach((c, i) => {
+                if (c.row.kind !== 'perf' || c.salesEnd === null) return;
+                const a = byUid[c.row.uid];
+                if (!a) return;
+                const cc = ttParseReq(a, names);
+                (cc.pairs || []).forEach(n => {
+                    comp.forEach((d, j) => {
+                        if (d.row.kind !== 'perf' || d.row.name !== n || d.salesEnd === null) return;
+                        if (c.start < d.salesEnd && d.start < c.salesEnd) {
+                            const key = [c.row.name, n].sort().join('|') + '#' + Math.min(i, j) + '-' + Math.max(i, j);
+                            if (pairSeen[key]) return;
+                            pairSeen[key] = true;
+                            msgs.push({ i: i, text: c.row.name + ' は ' + n + ' と重ならない決めですが、出演・物販が重なっています（' + c.row.name + '：出演 ' + ttFmt(c.start) + '〜、物販終了 ' + ttFmt(c.salesEnd) + '／' + n + '：出演 ' + ttFmt(d.start) + '〜、物販終了 ' + ttFmt(d.salesEnd) + '）' });
+                        }
+                    });
                 });
             });
             const adjSeen = {};
