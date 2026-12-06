@@ -710,8 +710,9 @@
         .tt-table tr.tt-fixed-row { background: #fff8e1; }
         .tt-table tr.tt-special-row { background: #f7fafc; color: #4a5568; }
         .tt-table select { font-size: 11px; padding: 2px 1px; border: 1px solid #a0aec0; border-radius: 4px; background: #fff; }
-        .tt-drag { cursor: grab; color: #a0aec0; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; padding: 3px 5px !important; }
-        .tt-table tr.tt-dragging { background: #ebf8ff !important; opacity: 0.85; }
+        .tt-drag { cursor: grab; color: #4a5568; font-size: 15px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 6px 9px !important; }
+        .tt-table tr.tt-lifted { position: relative; z-index: 30; }
+        .tt-table tr.tt-lifted td { background: #ffffff; box-shadow: 0 10px 22px rgba(0,0,0,0.30); }
         .tt-tap { color: #2b6cb0; text-decoration: underline dotted; cursor: pointer; }
         .tt-fixed-tag { font-size: 9px; color: #975a16; background: #fefcbf; border: 1px solid #d69e2e; border-radius: 3px; padding: 0 3px; margin-left: 4px; white-space: nowrap; }
         .tt-mini-btn { font-size: 11px; padding: 4px 7px; border: 1px solid #a0aec0; border-radius: 5px; background: #fff; color: #2d3748; cursor: pointer; white-space: nowrap; }
@@ -732,7 +733,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.8</div>
+            <div class="version-tag">ver.0.3.9</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -2481,44 +2482,120 @@
             ttCloseGap();
             ttSave(); renderTimetable();
         }
-        // ドラッグ並び替え（ポインターイベント。掴むのは左端の「≡」）
+        // ドラッグ並び替え（左端の「≡」を長押しすると行が浮かび上がり、指に付いて動く）
         (function() {
             const body = document.getElementById('tt-body');
             if (!body) return;
-            let dragTr = null;
+            let st = null;
+            function rowsNow() { return Array.prototype.slice.call(body.querySelectorAll('tr[data-tt-idx]')); }
+            function slotTops() {
+                const map = new Map();
+                rowsNow().forEach(r => { map.set(r, r.offsetTop); });
+                return map;
+            }
+            function applyDragTransform() {
+                if (!st) return;
+                st.tr.style.transform = 'translateY(' + st.dy + 'px) scale(1.02)';
+            }
+            function lift() {
+                if (!st || st.lifted) return;
+                st.lifted = true;
+                st.tr.classList.add('tt-lifted');
+                st.baseTop = st.tr.offsetTop;
+                st.height = st.tr.getBoundingClientRect().height;
+                applyDragTransform();
+                st.scrollTimer = setInterval(() => {
+                    if (!st || !st.lifted) return;
+                    let d = 0;
+                    if (st.lastY < 70) d = -9; else if (st.lastY > window.innerHeight - 70) d = 9;
+                    if (d !== 0) {
+                        window.scrollBy(0, d);
+                        st.dy += d;
+                        applyDragTransform();
+                        maybeSwap();
+                    }
+                }, 16);
+            }
+            function maybeSwap() {
+                if (!st || !st.lifted) return;
+                const rows = rowsNow();
+                const center = st.baseTop + st.dy + st.height / 2;
+                let target = null;
+                for (const row of rows) {
+                    if (row === st.tr) continue;
+                    const h = row.getBoundingClientRect().height;
+                    if (center < row.offsetTop + h / 2) { target = row; break; }
+                }
+                const before = slotTops();
+                if (target) { if (target === st.tr.nextSibling) return; body.insertBefore(st.tr, target); }
+                else { if (st.tr === rows[rows.length - 1]) return; body.appendChild(st.tr); }
+                const after = slotTops();
+                rows.forEach(row => {
+                    if (row === st.tr) return;
+                    const dy = before.get(row) - after.get(row);
+                    if (dy !== 0) {
+                        row.style.transition = 'none';
+                        row.style.transform = 'translateY(' + dy + 'px)';
+                        requestAnimationFrame(() => {
+                            row.style.transition = 'transform 160ms ease';
+                            row.style.transform = '';
+                        });
+                    }
+                });
+                st.dy = st.dy - (after.get(st.tr) - before.get(st.tr));
+                st.baseTop = after.get(st.tr);
+                applyDragTransform();
+            }
+            function finish(commit) {
+                if (!st) return;
+                if (st.timer) clearTimeout(st.timer);
+                if (st.scrollTimer) clearInterval(st.scrollTimer);
+                const tr = st.tr;
+                const wasLifted = st.lifted;
+                st = null;
+                if (wasLifted) {
+                    tr.style.transform = '';
+                    tr.classList.remove('tt-lifted');
+                    if (commit) {
+                        const order = rowsNow().map(r => parseInt(r.getAttribute('data-tt-idx'), 10));
+                        ttLoad();
+                        const oldRows = ttRows;
+                        ttRows = order.map(idx => oldRows[idx]).filter(Boolean);
+                        ttSave(); renderTimetable();
+                    }
+                }
+            }
+            function onMove(ev) {
+                if (!st) return;
+                st.lastY = ev.clientY;
+                if (!st.lifted) {
+                    if (Math.abs(ev.clientY - st.startY) > 10) { clearTimeout(st.timer); st.timer = null; }
+                    return;
+                }
+                const prevY = (st.prevY !== undefined) ? st.prevY : st.startY;
+                st.dy += ev.clientY - prevY;
+                st.prevY = ev.clientY;
+                applyDragTransform();
+                maybeSwap();
+            }
+            function onUp() {
+                if (!st) return;
+                const h = st.handle;
+                h.removeEventListener('pointermove', onMove);
+                h.removeEventListener('pointerup', onUp);
+                h.removeEventListener('pointercancel', onUp);
+                finish(true);
+            }
             body.addEventListener('pointerdown', function(e) {
                 const handle = e.target.closest ? e.target.closest('[data-drag]') : null;
                 if (!handle) return;
-                dragTr = handle.closest('tr');
-                if (!dragTr) return;
+                const tr = handle.closest('tr');
+                if (!tr) return;
                 e.preventDefault();
-                dragTr.classList.add('tt-dragging');
+                if (st) finish(false);
+                st = { tr: tr, handle: handle, startY: e.clientY, lastY: e.clientY, dy: 0, lifted: false, timer: null, scrollTimer: null, baseTop: 0, height: 0, prevY: undefined };
                 try { handle.setPointerCapture(e.pointerId); } catch (err) {}
-                function onMove(ev) {
-                    if (!dragTr) return;
-                    const rows = Array.prototype.slice.call(body.querySelectorAll('tr[data-tt-idx]'));
-                    let target = null;
-                    for (const row of rows) {
-                        if (row === dragTr) continue;
-                        const rect = row.getBoundingClientRect();
-                        if (ev.clientY < rect.top + rect.height / 2) { target = row; break; }
-                    }
-                    if (target) { if (target !== dragTr.nextSibling) body.insertBefore(dragTr, target); }
-                    else { body.appendChild(dragTr); }
-                }
-                function onUp() {
-                    handle.removeEventListener('pointermove', onMove);
-                    handle.removeEventListener('pointerup', onUp);
-                    handle.removeEventListener('pointercancel', onUp);
-                    if (!dragTr) return;
-                    dragTr.classList.remove('tt-dragging');
-                    const order = Array.prototype.slice.call(body.querySelectorAll('tr[data-tt-idx]')).map(tr => parseInt(tr.getAttribute('data-tt-idx'), 10));
-                    dragTr = null;
-                    ttLoad();
-                    const oldRows = ttRows;
-                    ttRows = order.map(idx => oldRows[idx]).filter(Boolean);
-                    ttSave(); renderTimetable();
-                }
+                st.timer = setTimeout(lift, 250);
                 handle.addEventListener('pointermove', onMove);
                 handle.addEventListener('pointerup', onUp);
                 handle.addEventListener('pointercancel', onUp);
