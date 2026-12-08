@@ -711,6 +711,7 @@
         .tt-table tr.tt-special-row { background: #f7fafc; color: #4a5568; }
         .tt-table select { font-size: 11px; padding: 2px 1px; border: 1px solid #a0aec0; border-radius: 4px; background: #fff; }
         .tt-drag { cursor: grab; color: #4a5568; font-size: 15px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; padding: 6px 9px !important; }
+        .tt-drag-fixed { color: #cbd5e0 !important; cursor: default; }
         .tt-table tr.tt-lifted { position: relative; z-index: 30; }
         .tt-table tr.tt-lifted td { background: #ffffff; box-shadow: 0 10px 22px rgba(0,0,0,0.30); }
         .tt-tap { color: #2b6cb0; text-decoration: underline dotted; cursor: pointer; }
@@ -733,7 +734,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.10</div>
+            <div class="version-tag">ver.0.3.11</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -1963,12 +1964,16 @@
         }
         function ttFindNames(reqLow, allNames, selfName) {
             // 長い名前から照合し、一致した部分は消してから短い名前を探す（「DJ107p! feat.あまりりす」の中の「あまりりす」を別組と誤認しないため）
-            let text = reqLow;
+            // 空白の有無は吸収する（「LASTCANDY」と「LAST CANDY」を同じとみなす）
+            const norm = s => s.toLowerCase().replace(/[\s　]+/g, '');
+            let text = norm(reqLow);
             const found = [];
             allNames.slice().sort((a, b) => b.length - a.length).forEach(n => {
                 if (n === selfName) return;
-                const idx = text.indexOf(n.toLowerCase());
-                if (idx >= 0) { found.push(n); text = text.slice(0, idx) + ' '.repeat(n.length) + text.slice(idx + n.length); }
+                const nn = norm(n);
+                if (!nn) return;
+                const idx = text.indexOf(nn);
+                if (idx >= 0) { found.push(n); text = text.slice(0, idx) + ' '.repeat(nn.length) + text.slice(idx + nn.length); }
             });
             return found;
         }
@@ -2239,8 +2244,22 @@
                     if (adjSeen[key]) return;
                     adjSeen[key] = true;
                     const j = comp.findIndex(x => x.row.name === n);
-                    if (j >= 0 && Math.abs(j - i) !== 1) msgs.push({ i: i, text: c.row.name + ' は ' + n + ' と連続させる決めですが、離れています' });
+                    const skipPair = (c.row.name === 'DJ107p! feat.あまりりす' && n === 'ヒロユキのLIVE-GYM') || (c.row.name === 'ヒロユキのLIVE-GYM' && n === 'DJ107p! feat.あまりりす');
+                    const adjOk = skipPair ? (Math.abs(j - i) <= 2) : (Math.abs(j - i) === 1);
+                    if (j >= 0 && !adjOk) msgs.push({ i: i, text: c.row.name + ' は ' + n + ' と連続させる決めですが、離れています' });
                 });
+            });
+            comp.forEach((c, i) => {
+                if (c.row.kind !== 'perf') return;
+                const a = byUid[c.row.uid];
+                if (!a) return;
+                const cc = ttParseReq(a, names);
+                if (!cc.near || cc.near.length === 0) return;
+                const prevName = i > 0 ? comp[i - 1].row.name : null;
+                const nextName = i < comp.length - 1 ? comp[i + 1].row.name : null;
+                if (cc.near.indexOf(prevName) < 0 && cc.near.indexOf(nextName) < 0) {
+                    msgs.push({ i: i, text: c.row.name + ' は ' + cc.near.join(' か ') + ' の前後の希望ですが、離れています' });
+                }
             });
             return msgs;
         }
@@ -2266,7 +2285,7 @@
                     const opts = durList.map(v => '<option value="' + v + '"' + (v === r.dur ? ' selected' : '') + '>' + v + '分</option>').join('');
                     const reqShort = req ? escapeHtml(req.slice(0, 6)) + '…' : '';
                     return '<tr data-tt-idx="' + i + '" class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + '">' +
-                        '<td class="tt-drag" data-drag="' + i + '">≡</td>' +
+                        '<td class="tt-drag' + (r.fixed ? ' tt-drag-fixed' : '') + '" data-drag="' + i + '">≡</td>' +
                         '<td>' + (isPerf ? c.no : '') + (violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
                         '<td>' + ttFmt(c.start) + '</td>' +
                         '<td>' + ttFmt(c.end) + '</td>' +
@@ -2604,6 +2623,9 @@
                 if (!handle) return;
                 const tr = handle.closest('tr');
                 if (!tr) return;
+                const rowIdx = parseInt(tr.getAttribute('data-tt-idx'), 10);
+                ttLoad();
+                if (ttRows[rowIdx] && ttRows[rowIdx].fixed) return;
                 e.preventDefault();
                 if (st) finish(false);
                 st = { tr: tr, handle: handle, startY: e.clientY, lastY: e.clientY, dy: 0, lifted: false, timer: null, scrollTimer: null, baseTop: 0, height: 0, prevY: undefined };
