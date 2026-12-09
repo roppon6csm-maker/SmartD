@@ -718,6 +718,9 @@
         .tt-fixed-tag { font-size: 9px; color: #975a16; background: #fefcbf; border: 1px solid #d69e2e; border-radius: 3px; padding: 0 3px; margin-left: 4px; white-space: nowrap; }
         .tt-mini-btn { font-size: 11px; padding: 4px 7px; border: 1px solid #a0aec0; border-radius: 5px; background: #fff; color: #2d3748; cursor: pointer; white-space: nowrap; }
         .tt-mini-btn.tt-on { background: #e8b93c; border-color: #b7791f; color: #5c4303; font-weight: 700; }
+        .tt-create-btn { background: var(--state-selected-border); color: #fff; border-color: transparent; font-weight: 700; }
+        #view-timetable.tt-share .tt-req { display: none; }
+        .tt-share-on { background: #2d3748 !important; color: #fff !important; border-color: #2d3748 !important; }
         .tt-warn { color: #c53030; font-weight: 700; }
         #tt-status { font-size: 12px; line-height: 1.6; color: #2d3748; margin: 8px 2px; white-space: pre-wrap; }
         #tt-status .tt-warn-line { color: #c53030; }
@@ -734,7 +737,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.12</div>
+            <div class="version-tag">ver.0.3.13</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -907,11 +910,12 @@
     </div>
 
     <div id="view-timetable" class="view-section">
-        <div style="display:flex; gap:8px; align-items:center; margin:10px 2px 4px; flex-wrap:wrap;">
-            <button type="button" class="btn-action btn-save" style="flex:1;" onclick="ttConfirmCreate()">タイテ作成</button>
-            <button type="button" class="tt-mini-btn" onclick="ttOpenAddMenu(-1)">＋先頭に行を追加</button>
-            <button type="button" class="tt-mini-btn" onclick="ttOpenTextImport()">テキストで読み込む</button>
-            <button type="button" class="tt-mini-btn" onclick="ttOpenTextExport()">テキストで書き出す</button>
+        <div style="display:flex; gap:6px; align-items:center; margin:10px 2px 4px; flex-wrap:nowrap;">
+            <button type="button" class="tt-mini-btn tt-create-btn" onclick="ttConfirmCreate()">タイテ作成</button>
+            <button type="button" class="tt-mini-btn" onclick="ttOpenAddMenu(-1)">先頭行追加</button>
+            <button type="button" class="tt-mini-btn" onclick="ttOpenTextImport()">txt読込</button>
+            <button type="button" class="tt-mini-btn" onclick="ttOpenTextExport()">txt書出</button>
+            <button type="button" class="tt-mini-btn" id="tt-share-btn" onclick="ttToggleShare()">共有</button>
         </div>
         <div id="tt-status"></div>
         <div class="table-scroll-container" style="max-height: calc(100vh - 170px);">
@@ -926,7 +930,7 @@
                         <th>出演者名</th>
                         <th>物販<br>開始</th>
                         <th>物販<br>終了</th>
-                        <th>要望</th>
+                        <th class="tt-req">要望</th>
                     </tr>
                 </thead>
                 <tbody id="tt-body"></tbody>
@@ -1896,6 +1900,7 @@
 
         // ===== タイテ（タイムテーブル） =====
         let ttRows = null;
+        let ttShareMode = false;
         let ttAddIndex = -1;
         const TT_START_MIN = 630;        // 10:30
         const TT_SALES_END_LIMIT = 1380; // 23:00（物販終了の上限）
@@ -2266,6 +2271,10 @@
         function renderTimetable() {
             ttLoad();
             const body = document.getElementById('tt-body');
+            const viewEl = document.getElementById('view-timetable');
+            if (viewEl) viewEl.classList.toggle('tt-share', ttShareMode);
+            const shareBtn = document.getElementById('tt-share-btn');
+            if (shareBtn) shareBtn.classList.toggle('tt-share-on', ttShareMode);
             const status = document.getElementById('tt-status');
             if (!body) return;
             const comp = ttComputeRows();
@@ -2279,14 +2288,17 @@
                     const isPerf = r.kind === 'perf';
                     const a = isPerf ? appState.artists.find(x => x.uid === r.uid) : null;
                     const req = a ? (a.req || '') : '';
-                    const nameLabel = (isPerf && a && String(a.count) === '2') ? r.name + (r.occ === 2 ? ' ②' : ' ①') : r.name;
+                    const occSuffix = (isPerf && a && String(a.count) === '2') ? (r.occ === 2 ? ' ②' : ' ①') : '';
+                    const nameChars = Array.from(r.name);
+                    const dispName = nameChars.length > 8 ? nameChars.slice(0, 7).join('') + '…' : r.name;
+                    const nameLabel = dispName + occSuffix;
                     const durList = [5, 10, 15, 20, 25, 30, 40, 50, 60];
                     if (!durList.includes(r.dur)) { durList.push(r.dur); durList.sort((a, b) => a - b); }
                     const opts = durList.map(v => '<option value="' + v + '"' + (v === r.dur ? ' selected' : '') + '>' + v + '分</option>').join('');
                     const reqShort = req ? escapeHtml(req.slice(0, 6)) + '…' : '';
                     return '<tr data-tt-idx="' + i + '" class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + '">' +
                         '<td class="tt-drag' + (r.fixed ? ' tt-drag-fixed' : '') + '" data-drag="' + i + '">≡</td>' +
-                        '<td>' + (isPerf ? c.no : '') + (violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
+                        '<td>' + (isPerf ? c.no : '') + (!ttShareMode && violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
                         '<td>' + ttFmt(c.start) + '</td>' +
                         '<td>' + ttFmt(c.end) + '</td>' +
                         '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>' +
@@ -2297,7 +2309,9 @@
                         '</tr>';
                 }).join('');
             }
-            if (viols.length) {
+            if (ttShareMode) {
+                status.textContent = '';
+            } else if (viols.length) {
                 status.innerHTML = viols.map(v => '<div class="tt-warn-line">⚠ ' + escapeHtml(v.text) + '</div>').join('');
             } else if (comp.length) {
                 const maxSales = Math.max.apply(null, comp.map(c => c.salesEnd || 0));
@@ -2311,6 +2325,11 @@
             if (!ttRows[i]) return;
             ttRows[i].dur = parseInt(v, 10) || 20;
             ttSave(); renderTimetable();
+        }
+        function ttToggleShare() {
+            ttShareMode = !ttShareMode;
+            renderTimetable();
+            showToastBanner(ttShareMode ? '要望列が非表示になりました' : '要望列が表示になりました', 1400);
         }
         function ttToggleFixed(i) {
             ttLoad();
