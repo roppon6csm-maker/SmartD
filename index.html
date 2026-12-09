@@ -721,6 +721,11 @@
         .tt-create-btn { background: var(--state-selected-border); color: #fff; border-color: transparent; font-weight: 700; }
         #view-timetable.tt-share .tt-req { display: none; }
         .tt-share-on { background: #2d3748 !important; color: #fff !important; border-color: #2d3748 !important; }
+        #view-timetable.tt-share .tt-drag, #view-timetable.tt-share .tt-table thead th:first-child { display: none; }
+        #view-timetable.tt-share .tt-table th, #view-timetable.tt-share .tt-table td { padding: 1px 3px; line-height: 1.25; }
+        #view-timetable.tt-share .table-scroll-container { max-height: none !important; overflow: visible !important; }
+        body.tt-share header { display: none; }
+        body.tt-share #sd-global-notice { display: none !important; }
         .tt-warn { color: #c53030; font-weight: 700; }
         #tt-status { font-size: 12px; line-height: 1.6; color: #2d3748; margin: 8px 2px; white-space: pre-wrap; }
         #tt-status .tt-warn-line { color: #c53030; }
@@ -737,7 +742,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.13</div>
+            <div class="version-tag">ver.0.3.14</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -2273,6 +2278,7 @@
             const body = document.getElementById('tt-body');
             const viewEl = document.getElementById('view-timetable');
             if (viewEl) viewEl.classList.toggle('tt-share', ttShareMode);
+            document.body.classList.toggle('tt-share', ttShareMode);
             const shareBtn = document.getElementById('tt-share-btn');
             if (shareBtn) shareBtn.classList.toggle('tt-share-on', ttShareMode);
             const status = document.getElementById('tt-status');
@@ -2301,7 +2307,7 @@
                         '<td>' + (isPerf ? c.no : '') + (!ttShareMode && violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
                         '<td>' + ttFmt(c.start) + '</td>' +
                         '<td>' + ttFmt(c.end) + '</td>' +
-                        '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>' +
+                        (ttShareMode ? '<td>' + r.dur + '分</td>' : '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>') +
                         '<td class="tt-name"><span class="tt-tap" onclick="ttOpenActions(' + i + ')">' + escapeHtml(nameLabel) + '</span>' + (r.fixed ? '<span class="tt-fixed-tag">固定</span>' : '') + '</td>' +
                         '<td>' + (c.salesStart !== null ? '<span class="tt-tap" onclick="ttOpenGap(' + i + ')">' + ttFmt(c.salesStart) + '</span>' : '-') + '</td>' +
                         '<td>' + (c.salesEnd !== null ? ttFmt(c.salesEnd) : '-') + '</td>' +
@@ -2319,7 +2325,26 @@
             } else {
                 status.textContent = '';
             }
+            if (window.requestAnimationFrame) requestAnimationFrame(ttFitShare); else ttFitShare();
         }
+        function ttFitShare() {
+            const wrap = document.querySelector('#view-timetable .table-scroll-container');
+            const table = wrap ? wrap.querySelector('.tt-table') : null;
+            if (!wrap || !table) return;
+            table.style.transform = '';
+            table.style.transformOrigin = '';
+            wrap.style.height = '';
+            if (!ttShareMode) return;
+            const availH = window.innerHeight - wrap.getBoundingClientRect().top - 6;
+            const h = table.offsetHeight;
+            if (h > 0 && availH > 0 && h > availH) {
+                const s = availH / h;
+                table.style.transformOrigin = 'top center';
+                table.style.transform = 'scale(' + s + ')';
+                wrap.style.height = Math.ceil(h * s) + 'px';
+            }
+        }
+        window.addEventListener('resize', function() { if (ttShareMode) ttFitShare(); });
         function ttSetDur(i, v) {
             ttLoad();
             if (!ttRows[i]) return;
