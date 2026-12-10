@@ -744,6 +744,8 @@
         #view-timetable.tt-guide .tt-table tr.tt-band { background: #fef08a; }
         #view-timetable.tt-guide td.tt-num { cursor: pointer; }
         #view-timetable.tt-share .tt-table td.tt-break-cell { text-align: center; vertical-align: middle; line-height: 1.5; }
+        #tt-guide-brand { display: none; margin-left: auto; align-items: baseline; gap: 6px; white-space: nowrap; }
+        #view-timetable.tt-guide #tt-guide-brand { display: flex; }
         .tt-guide-row.tt-guide-to { background: #ebf8ff; }
         .tt-guide-row.tt-guide-to .tt-guide-name { font-weight: 700; }
         #view-timetable.tt-guide .tt-mini-btn { display: none; }
@@ -764,7 +766,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.21</div>
+            <div class="version-tag">ver.0.3.22</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -945,6 +947,7 @@
             <button type="button" class="tt-mini-btn" onclick="ttOpenTextExport()">txt書出</button>
             <button type="button" class="tt-mini-btn" id="tt-share-btn" onclick="ttToggleShare()">共有</button>
             <button type="button" class="tt-mini-btn" id="tt-guide-btn" onclick="ttToggleGuide()">案内</button>
+            <span id="tt-guide-brand"><span style="font-size:11px; color:#4a5568;">タイテ案内モード</span><span style="font-size:15px; font-weight:700; color:var(--text-main);">SmartDispatcher</span></span>
         </div>
         <div id="tt-share-title" style="display:none; font-weight:700; font-size:15px; color:#1a202c; padding:6px 2px 2px; cursor:pointer;" onclick="ttOpenTitleEdit()"></div>
         <div id="tt-status"></div>
