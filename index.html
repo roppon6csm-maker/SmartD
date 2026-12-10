@@ -743,6 +743,8 @@
         #view-timetable.tt-share .tt-table th { background: #fff; }
         #view-timetable.tt-guide .tt-table tr.tt-band { background: #fef08a; }
         #view-timetable.tt-guide td.tt-num { cursor: pointer; }
+        .tt-guide-row.tt-guide-to { background: #ebf8ff; }
+        .tt-guide-row.tt-guide-to .tt-guide-name { font-weight: 700; }
         #view-timetable.tt-guide .tt-mini-btn { display: none; }
         #view-timetable.tt-guide #tt-guide-make-btn, #view-timetable.tt-guide #tt-guide-btn { display: inline-block; }
         .tt-warn { color: #c53030; font-weight: 700; }
@@ -761,7 +763,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.18</div>
+            <div class="version-tag">ver.0.3.19</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -1018,6 +1020,8 @@
     <div id="tt-guide-overlay" class="modal-overlay" style="z-index: 2600;">
         <div class="modal-container" style="max-width: 340px;">
             <div class="modal-title">案内文の作成</div>
+            <div style="font-size:11px; color:#718096; line-height:1.5; margin-bottom:6px;">チェックした先の案内文を作成<br>送り先を選ぶ場合は出演者名をタップ</div>
+            <div id="tt-guide-error" style="display:none; color:#c53030; font-size:12px; font-weight:700; margin-bottom:6px;"></div>
             <div id="tt-guide-list" style="max-height: 300px; overflow-y: auto;"></div>
             <div id="tt-guide-result" style="display:none;">
                 <textarea id="tt-guide-text" class="paste-textarea" style="height: 260px;"></textarea>
@@ -1027,6 +1031,17 @@
                 <button type="button" class="btn-modal" id="tt-guide-back-btn" style="display:none;" onclick="ttGuideBack()">戻る</button>
                 <button type="button" class="btn-modal btn-modal-confirm" id="tt-guide-copy-btn" style="display:none;" onclick="ttCopyGuide()">コピー</button>
                 <button type="button" class="btn-modal btn-modal-confirm" id="tt-guide-make2-btn" onclick="ttMakeGuide()">案内文作成</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tt-gmail-overlay" class="modal-overlay" style="z-index: 2700;">
+        <div class="modal-container" style="max-width: 340px;">
+            <div class="modal-title">Gmailに下書きしますか？</div>
+            <div id="tt-gmail-info" style="font-size:13px; line-height:1.7; white-space:pre-wrap;"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseGmailConfirm()">いいえ</button>
+                <button type="button" class="btn-modal btn-modal-confirm" onclick="ttCreateGmailDraft()">はい</button>
             </div>
         </div>
     </div>
@@ -1958,6 +1973,8 @@
         let ttGuideMode = false;
         const ttGuideBands = new Set();
         let ttGuideNames = [];
+        let ttGuideTo = null;
+        let ttGmailToken = null;
         let ttAddIndex = -1;
         const TT_START_MIN = 630;        // 10:30
         const TT_SALES_END_LIMIT = 1380; // 23:00（物販終了の上限）
@@ -2468,11 +2485,17 @@
             if (!ttGuideMode) return;
             const g = ttGuideActs();
             ttGuideNames = g.names;
+            ttGuideTo = null;
+            ttGuideClearError();
             const list = document.getElementById('tt-guide-list');
             if (!g.names.length) {
                 list.innerHTML = '<div style="padding:10px 4px; color:#718096;">タイテがありません</div>';
             } else {
-                list.innerHTML = g.names.map((n, idx) => '<label style="display:flex; align-items:center; gap:8px; padding:9px 4px; border-bottom:1px solid #edf2f7;"><input type="checkbox" class="tt-guide-check" value="' + idx + '" style="width:20px; height:20px; flex:none;"><span>' + escapeHtml(n) + '</span><span style="margin-left:auto; color:#718096; font-size:12px;">' + ttFmt(g.firstStart[n]) + '</span></label>').join('');
+                list.innerHTML = g.names.map((n, idx) => {
+                    const a = appState.artists.find(x => x.artist === n);
+                    const meth = a ? (a.meth || '') : '';
+                    return '<div class="tt-guide-row" data-name-idx="' + idx + '" style="display:flex; align-items:center; gap:8px; padding:9px 4px; border-bottom:1px solid #edf2f7;"><input type="checkbox" class="tt-guide-check" value="' + idx + '" style="width:20px; height:20px; flex:none;"><span class="tt-guide-name" onclick="ttGuideTapName(' + idx + ')" style="cursor:pointer;">' + escapeHtml(n) + '</span><span style="margin-left:auto; display:flex; align-items:center; gap:6px;"><span>' + escapeHtml(meth) + '</span><span style="color:#718096; font-size:12px;">' + ttFmt(g.firstStart[n]) + '</span></span></div>';
+                }).join('');
             }
             ttGuideShowStep(1);
             document.getElementById('tt-guide-overlay').classList.add('active');
@@ -2481,10 +2504,34 @@
             document.getElementById('tt-guide-overlay').classList.remove('active');
         }
         function ttGuideBack() { ttGuideShowStep(1); }
+        function ttGuideShowError(msg) {
+            const e = document.getElementById('tt-guide-error');
+            e.textContent = msg;
+            e.style.display = 'block';
+        }
+        function ttGuideClearError() {
+            const e = document.getElementById('tt-guide-error');
+            if (e) { e.textContent = ''; e.style.display = 'none'; }
+        }
+        function ttGuideTapName(idx) {
+            const name = ttGuideNames[idx];
+            ttGuideTo = (ttGuideTo === name) ? null : name;
+            document.querySelectorAll('.tt-guide-row').forEach(row => {
+                row.classList.toggle('tt-guide-to', ttGuideTo !== null && ttGuideNames[parseInt(row.getAttribute('data-name-idx'), 10)] === ttGuideTo);
+            });
+            ttGuideClearError();
+        }
         function ttMakeGuide() {
             const checked = Array.from(document.querySelectorAll('.tt-guide-check:checked')).map(el => ttGuideNames[parseInt(el.value, 10)]);
-            if (!checked.length) { showToastBanner('出演者を選んでください', 1400); return; }
+            if (!ttGuideTo) { ttGuideShowError('送り先を選んでください'); return; }
+            if (!checked.length) { ttGuideShowError('出演者を選んでください'); return; }
+            ttGuideClearError();
             document.getElementById('tt-guide-text').value = ttBuildGuideText(checked);
+            const toArtist = appState.artists.find(x => x.artist === ttGuideTo);
+            const isMail = !!toArtist && toArtist.meth === '✉️';
+            const copyBtn = document.getElementById('tt-guide-copy-btn');
+            copyBtn.textContent = isMail ? 'Gmail下書き' : 'コピー';
+            copyBtn.setAttribute('data-mode', isMail ? 'gmail' : 'copy');
             ttGuideShowStep(2);
         }
         function ttBuildGuideText(names) {
@@ -2511,6 +2558,7 @@
             return text;
         }
         function ttCopyGuide() {
+            if (document.getElementById('tt-guide-copy-btn').getAttribute('data-mode') === 'gmail') { ttGmailStart(); return; }
             const ta = document.getElementById('tt-guide-text');
             const done = () => showToastBanner('コピーしました', 1400);
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2520,6 +2568,60 @@
                 try { document.execCommand('copy'); } catch (e) {}
                 done();
             }
+        }
+        function ttB64Utf8(str) {
+            const bytes = new TextEncoder().encode(str);
+            let bin = '';
+            bytes.forEach(b => { bin += String.fromCharCode(b); });
+            return btoa(bin);
+        }
+        function ttGmailStart() {
+            const toArtist = appState.artists.find(x => x.artist === ttGuideTo);
+            const to = toArtist ? (toArtist.mail || '').trim() : '';
+            if (!to) { showToastBanner('メールアドレスが登録されていません', 2000); return; }
+            ttRequestGmailToken().then(email => {
+                const info = (email ? email + ' のGmailに下書きしますか？\n' : 'ログイン中のGmailに下書きしますか？\n') + '宛先：' + to + '\n件名：ハピボ19仮タイテのご連絡';
+                document.getElementById('tt-gmail-info').textContent = info;
+                document.getElementById('tt-gmail-overlay').classList.add('active');
+            }).catch(() => { showToastBanner('Google連携でエラーが出ました', 2000); });
+        }
+        function ttRequestGmailToken() {
+            return new Promise((resolve, reject) => {
+                if (!window.google || !google.accounts || !google.accounts.oauth2) { reject(new Error('gis not loaded')); return; }
+                const client = google.accounts.oauth2.initTokenClient({
+                    client_id: SD_DRIVE_CLIENT_ID,
+                    scope: 'https://www.googleapis.com/auth/gmail.compose email',
+                    callback: (resp) => {
+                        if (resp.error) { reject(new Error(resp.error)); return; }
+                        ttGmailToken = resp.access_token;
+                        fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + resp.access_token } })
+                            .then(r => r.ok ? r.json() : null)
+                            .then(j => resolve(j && j.email ? j.email : ''))
+                            .catch(() => resolve(''));
+                    },
+                    error_callback: (err) => reject(err)
+                });
+                client.requestAccessToken();
+            });
+        }
+        function ttCloseGmailConfirm() {
+            document.getElementById('tt-gmail-overlay').classList.remove('active');
+        }
+        function ttCreateGmailDraft() {
+            ttCloseGmailConfirm();
+            const toArtist = appState.artists.find(x => x.artist === ttGuideTo);
+            const to = toArtist ? (toArtist.mail || '').trim() : '';
+            const body = document.getElementById('tt-guide-text').value;
+            const mime = 'To: ' + to + '\r\nSubject: =?UTF-8?B?' + ttB64Utf8('ハピボ19仮タイテのご連絡') + '?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n' + body;
+            const raw = ttB64Utf8(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + ttGmailToken, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: { raw: raw } })
+            }).then(r => {
+                if (r.ok) { showToastBanner('下書きを作成しました', 2000); ttCloseGuide(); }
+                else { showToastBanner('下書きの作成に失敗しました', 2000); }
+            }).catch(() => { showToastBanner('下書きの作成に失敗しました', 2000); });
         }
         function ttToggleFixed(i) {
             ttLoad();
