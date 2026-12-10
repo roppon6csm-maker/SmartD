@@ -741,6 +741,8 @@
         #view-timetable.tt-share .tt-table tr.tt-fixed-row { background: #fff; }
         #view-timetable.tt-share .tt-table tr.tt-special-row { background: #fff; color: inherit; }
         #view-timetable.tt-share .tt-table th { background: #fff; }
+        #view-timetable.tt-guide .tt-table tr.tt-band { background: #fef08a; }
+        #view-timetable.tt-guide td.tt-num { cursor: pointer; }
         .tt-warn { color: #c53030; font-weight: 700; }
         #tt-status { font-size: 12px; line-height: 1.6; color: #2d3748; margin: 8px 2px; white-space: pre-wrap; }
         #tt-status .tt-warn-line { color: #c53030; }
@@ -757,7 +759,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.16</div>
+            <div class="version-tag">ver.0.3.17</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -931,11 +933,13 @@
 
     <div id="view-timetable" class="view-section">
         <div style="display:flex; gap:6px; align-items:center; margin:10px 2px 4px; flex-wrap:nowrap;">
+            <button type="button" class="tt-mini-btn" id="tt-guide-make-btn" style="display:none;" onclick="ttOpenGuide()">案内文作成</button>
             <button type="button" class="tt-mini-btn tt-create-btn" onclick="ttConfirmCreate()">タイテ作成</button>
             <button type="button" class="tt-mini-btn" onclick="ttOpenAddMenu(-1)">先頭行追加</button>
             <button type="button" class="tt-mini-btn" onclick="ttOpenTextImport()">txt読込</button>
             <button type="button" class="tt-mini-btn" onclick="ttOpenTextExport()">txt書出</button>
             <button type="button" class="tt-mini-btn" id="tt-share-btn" onclick="ttToggleShare()">共有</button>
+            <button type="button" class="tt-mini-btn" id="tt-guide-btn" onclick="ttToggleGuide()">案内</button>
         </div>
         <div id="tt-share-title" style="display:none; font-weight:700; font-size:15px; color:#1a202c; padding:6px 2px 2px; cursor:pointer;" onclick="ttOpenTitleEdit()"></div>
         <div id="tt-status"></div>
@@ -1005,6 +1009,22 @@
             <div class="modal-footer">
                 <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseTitleEdit()">キャンセル</button>
                 <button type="button" class="btn-modal btn-modal-confirm" onclick="ttSaveTitleEdit()">保存する</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tt-guide-overlay" class="modal-overlay" style="z-index: 2600;">
+        <div class="modal-container" style="max-width: 340px;">
+            <div class="modal-title">案内文の作成</div>
+            <div id="tt-guide-list" style="max-height: 300px; overflow-y: auto;"></div>
+            <div id="tt-guide-result" style="display:none;">
+                <textarea id="tt-guide-text" class="paste-textarea" style="height: 260px;"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal btn-modal-cancel" onclick="ttCloseGuide()">閉じる</button>
+                <button type="button" class="btn-modal" id="tt-guide-back-btn" style="display:none;" onclick="ttGuideBack()">戻る</button>
+                <button type="button" class="btn-modal btn-modal-confirm" id="tt-guide-copy-btn" style="display:none;" onclick="ttCopyGuide()">コピー</button>
+                <button type="button" class="btn-modal btn-modal-confirm" id="tt-guide-make2-btn" onclick="ttMakeGuide()">案内文作成</button>
             </div>
         </div>
     </div>
@@ -1933,6 +1953,9 @@
         // ===== タイテ（タイムテーブル） =====
         let ttRows = null;
         let ttShareMode = false;
+        let ttGuideMode = false;
+        const ttGuideBands = new Set();
+        let ttGuideNames = [];
         let ttAddIndex = -1;
         const TT_START_MIN = 630;        // 10:30
         const TT_SALES_END_LIMIT = 1380; // 23:00（物販終了の上限）
@@ -2304,12 +2327,17 @@
             ttLoad();
             const body = document.getElementById('tt-body');
             const viewEl = document.getElementById('view-timetable');
-            if (viewEl) viewEl.classList.toggle('tt-share', ttShareMode);
-            document.body.classList.toggle('tt-share', ttShareMode);
+            const clean = ttShareMode || ttGuideMode;
+            if (viewEl) { viewEl.classList.toggle('tt-share', clean); viewEl.classList.toggle('tt-guide', ttGuideMode); }
+            document.body.classList.toggle('tt-share', clean);
             const shareBtn = document.getElementById('tt-share-btn');
             if (shareBtn) shareBtn.classList.toggle('tt-share-on', ttShareMode);
+            const guideBtn = document.getElementById('tt-guide-btn');
+            if (guideBtn) guideBtn.classList.toggle('tt-share-on', ttGuideMode);
+            const makeBtn = document.getElementById('tt-guide-make-btn');
+            if (makeBtn) makeBtn.style.display = ttGuideMode ? '' : 'none';
             const titleEl = document.getElementById('tt-share-title');
-            if (titleEl) { titleEl.style.display = ttShareMode ? 'block' : 'none'; titleEl.textContent = ttShareTitle(); }
+            if (titleEl) { titleEl.style.display = clean ? 'block' : 'none'; titleEl.textContent = ttShareTitle(); }
             const status = document.getElementById('tt-status');
             if (!body) return;
             const comp = ttComputeRows();
@@ -2325,18 +2353,18 @@
                     const req = a ? (a.req || '') : '';
                     const occSuffix = (isPerf && a && String(a.count) === '2') ? (r.occ === 2 ? ' ②' : ' ①') : '';
                     const nameChars = Array.from(r.name);
-                    const dispName = ttShareMode ? r.name : (nameChars.length > 8 ? nameChars.slice(0, 7).join('') + '…' : r.name);
+                    const dispName = clean ? r.name : (nameChars.length > 8 ? nameChars.slice(0, 7).join('') + '…' : r.name);
                     const nameLabel = dispName + occSuffix;
                     const durList = [5, 10, 15, 20, 25, 30, 40, 50, 60];
                     if (!durList.includes(r.dur)) { durList.push(r.dur); durList.sort((a, b) => a - b); }
                     const opts = durList.map(v => '<option value="' + v + '"' + (v === r.dur ? ' selected' : '') + '>' + v + '分</option>').join('');
                     const reqShort = req ? escapeHtml(req.slice(0, 6)) + '…' : '';
-                    return '<tr data-tt-idx="' + i + '" class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + '">' +
+                    return '<tr data-tt-idx="' + i + '" class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + (ttGuideMode && ttGuideBands.has(i) ? ' tt-band' : '') + '">' +
                         '<td class="tt-drag' + (r.fixed ? ' tt-drag-fixed' : '') + '" data-drag="' + i + '">≡</td>' +
-                        '<td>' + (isPerf ? c.no : '') + (!ttShareMode && violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
+                        '<td' + (ttGuideMode && c.salesStart !== null ? ' class="tt-num" onclick="ttToggleBand(' + i + ')"' : '') + '>' + (isPerf ? c.no : '') + (!clean && violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
                         '<td>' + ttFmt(c.start) + '</td>' +
                         '<td>' + ttFmt(c.end) + '</td>' +
-                        (ttShareMode ? '<td>' + r.dur + '分</td>' : '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>') +
+                        (clean ? '<td>' + r.dur + '分</td>' : '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>') +
                         '<td class="tt-name"><span class="tt-tap" onclick="ttOpenActions(' + i + ')">' + escapeHtml(nameLabel) + '</span>' + (r.fixed ? '<span class="tt-fixed-tag">固定</span>' : '') + '</td>' +
                         '<td>' + (c.salesStart !== null ? '<span class="tt-tap" onclick="ttOpenGap(' + i + ')">' + ttFmt(c.salesStart) + '</span>' : '-') + '</td>' +
                         '<td>' + (c.salesEnd !== null ? ttFmt(c.salesEnd) : '-') + '</td>' +
@@ -2344,7 +2372,7 @@
                         '</tr>';
                 }).join('');
             }
-            if (ttShareMode) {
+            if (clean) {
                 status.textContent = '';
             } else if (viols.length) {
                 status.innerHTML = viols.map(v => '<div class="tt-warn-line">⚠ ' + escapeHtml(v.text) + '</div>').join('');
@@ -2363,7 +2391,7 @@
             table.style.transform = '';
             table.style.transformOrigin = '';
             wrap.style.height = '';
-            if (!ttShareMode) return;
+            if (!ttShareMode && !ttGuideMode) return;
             const availH = window.innerHeight - wrap.getBoundingClientRect().top - 6;
             const h = table.offsetHeight;
             if (h > 0 && availH > 0 && h > availH) {
@@ -2386,7 +2414,7 @@
             try { return localStorage.getItem(TT_TITLE_KEY) || TT_TITLE_DEFAULT; } catch (e) { return TT_TITLE_DEFAULT; }
         }
         function ttOpenTitleEdit() {
-            if (!ttShareMode) return;
+            if (!ttShareMode && !ttGuideMode) return;
             document.getElementById('tt-title-input').value = ttShareTitle();
             document.getElementById('tt-title-overlay').classList.add('active');
         }
@@ -2400,9 +2428,96 @@
             renderTimetable();
         }
         function ttToggleShare() {
+            if (!ttShareMode && ttGuideMode) { ttGuideMode = false; ttGuideBands.clear(); }
             ttShareMode = !ttShareMode;
             renderTimetable();
             showToastBanner(ttShareMode ? '要望列が非表示になりました' : '要望列が表示になりました', 1400);
+        }
+        function ttToggleGuide() {
+            ttGuideMode = !ttGuideMode;
+            if (ttGuideMode) ttShareMode = false;
+            if (!ttGuideMode) ttGuideBands.clear();
+            renderTimetable();
+        }
+        function ttToggleBand(i) {
+            if (!ttGuideMode) return;
+            if (ttGuideBands.has(i)) ttGuideBands.delete(i); else ttGuideBands.add(i);
+            renderTimetable();
+        }
+        function ttGuideActs() {
+            ttLoad();
+            const comp = ttComputeRows();
+            const names = [];
+            const firstStart = {};
+            comp.forEach(c => {
+                if (c.salesStart === null) return;
+                if (names.indexOf(c.row.name) < 0) { names.push(c.row.name); firstStart[c.row.name] = c.start; }
+            });
+            return { comp: comp, names: names, firstStart: firstStart };
+        }
+        function ttGuideShowStep(step) {
+            document.getElementById('tt-guide-list').style.display = step === 1 ? '' : 'none';
+            document.getElementById('tt-guide-result').style.display = step === 2 ? '' : 'none';
+            document.getElementById('tt-guide-make2-btn').style.display = step === 1 ? '' : 'none';
+            document.getElementById('tt-guide-back-btn').style.display = step === 2 ? '' : 'none';
+            document.getElementById('tt-guide-copy-btn').style.display = step === 2 ? '' : 'none';
+        }
+        function ttOpenGuide() {
+            if (!ttGuideMode) return;
+            const g = ttGuideActs();
+            ttGuideNames = g.names;
+            const list = document.getElementById('tt-guide-list');
+            if (!g.names.length) {
+                list.innerHTML = '<div style="padding:10px 4px; color:#718096;">タイテがありません</div>';
+            } else {
+                list.innerHTML = g.names.map((n, idx) => '<label style="display:flex; align-items:center; gap:8px; padding:9px 4px; border-bottom:1px solid #edf2f7;"><input type="checkbox" class="tt-guide-check" value="' + idx + '" style="width:20px; height:20px; flex:none;"><span>' + escapeHtml(n) + '</span><span style="margin-left:auto; color:#718096; font-size:12px;">' + ttFmt(g.firstStart[n]) + '</span></label>').join('');
+            }
+            ttGuideShowStep(1);
+            document.getElementById('tt-guide-overlay').classList.add('active');
+        }
+        function ttCloseGuide() {
+            document.getElementById('tt-guide-overlay').classList.remove('active');
+        }
+        function ttGuideBack() { ttGuideShowStep(1); }
+        function ttMakeGuide() {
+            const checked = Array.from(document.querySelectorAll('.tt-guide-check:checked')).map(el => ttGuideNames[parseInt(el.value, 10)]);
+            if (!checked.length) { showToastBanner('出演者を選んでください', 1400); return; }
+            document.getElementById('tt-guide-text').value = ttBuildGuideText(checked);
+            ttGuideShowStep(2);
+        }
+        function ttBuildGuideText(names) {
+            const g = ttGuideActs();
+            const rows = g.comp.filter(c => c.salesStart !== null && names.indexOf(c.row.name) >= 0);
+            const totals = {};
+            rows.forEach(c => { totals[c.row.name] = (totals[c.row.name] || 0) + 1; });
+            const seen = {};
+            const marks = ['①', '②', '③', '④'];
+            const blocks = rows.map(c => {
+                seen[c.row.name] = (seen[c.row.name] || 0) + 1;
+                const suffix = totals[c.row.name] >= 2 ? (marks[seen[c.row.name] - 1] || '') : '';
+                return c.row.name + suffix + '様\n出演時間：' + ttFmt(c.start) + '～' + ttFmt(c.end) + '(' + (c.end - c.start) + ')\n物販時間：' + ttFmt(c.salesStart) + '～' + ttFmt(c.salesEnd) + '(' + (c.salesEnd - c.salesStart) + ')';
+            });
+            const reqLines = [];
+            names.forEach(n => {
+                const a = appState.artists.find(x => x.artist === n);
+                const req = a ? (a.req || '').trim() : '';
+                if (req) reqLines.push('ご希望:' + req);
+            });
+            let text = '12/20(日)ハピボ19仮タイテのご連絡となります。';
+            if (reqLines.length) text += '\n' + reqLines.join('\n');
+            text += '\n-----\n' + blocks.join('\n\n') + '\n-----\n現時点での仮タイテも添付致します。\n今回もよろしくお願い致します。';
+            return text;
+        }
+        function ttCopyGuide() {
+            const ta = document.getElementById('tt-guide-text');
+            const done = () => showToastBanner('コピーしました', 1400);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(ta.value).then(done).catch(() => { ta.select(); try { document.execCommand('copy'); } catch (e) {} done(); });
+            } else {
+                ta.select();
+                try { document.execCommand('copy'); } catch (e) {}
+                done();
+            }
         }
         function ttToggleFixed(i) {
             ttLoad();
