@@ -743,6 +743,7 @@
         #view-timetable.tt-share .tt-table th { background: #fff; }
         #view-timetable.tt-guide .tt-table tr.tt-band { background: #fef08a; }
         #view-timetable.tt-guide td.tt-num { cursor: pointer; }
+        #view-timetable.tt-share .tt-table td.tt-break-cell { text-align: center; vertical-align: middle; line-height: 1.5; }
         .tt-guide-row.tt-guide-to { background: #ebf8ff; }
         .tt-guide-row.tt-guide-to .tt-guide-name { font-weight: 700; }
         #view-timetable.tt-guide .tt-mini-btn { display: none; }
@@ -763,7 +764,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.20</div>
+            <div class="version-tag">ver.0.3.21</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -2365,6 +2366,22 @@
             if (!comp.length) {
                 body.innerHTML = '<tr><td colspan="9" style="padding:14px; color:#718096;">まだタイテがありません。「タイテ作成」を押すと、出演者タブの内容から組み立てます。</td></tr>';
             } else {
+                const mergeSpan = {};
+                const mergeSkip = new Set();
+                if (ttShareMode) {
+                    let mi = 0;
+                    while (mi < comp.length) {
+                        if (comp[mi].no === null) {
+                            let mj = mi;
+                            while (mj < comp.length && comp[mj].no === null) mj++;
+                            if (mj - mi >= 2) {
+                                mergeSpan[mi] = mj - mi;
+                                for (let mk = mi + 1; mk < mj; mk++) mergeSkip.add(mk);
+                            }
+                            mi = mj;
+                        } else mi++;
+                    }
+                }
                 body.innerHTML = comp.map((c, i) => {
                     const r = c.row;
                     const isPerf = r.kind === 'perf';
@@ -2380,7 +2397,7 @@
                     const reqShort = req ? escapeHtml(req.slice(0, 6)) + '…' : '';
                     return '<tr data-tt-idx="' + i + '" class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + (ttGuideMode && ttGuideBands.has(i) ? ' tt-band' : '') + '">' +
                         '<td class="tt-drag' + (r.fixed ? ' tt-drag-fixed' : '') + '" data-drag="' + i + '">≡</td>' +
-                        '<td' + (ttGuideMode && c.salesStart !== null ? ' class="tt-num" onclick="ttToggleBand(' + i + ')"' : '') + '>' + (isPerf ? c.no : '') + (!clean && violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>' +
+                        (mergeSkip.has(i) ? '' : mergeSpan[i] ? '<td rowspan="' + mergeSpan[i] + '" class="tt-break-cell">休<br>憩<br>枠</td>' : '<td' + (ttGuideMode && c.salesStart !== null ? ' class="tt-num" onclick="ttToggleBand(' + i + ')"' : '') + '>' + (c.no !== null ? c.no : '') + (!clean && violRows.has(i) ? ' <span class="tt-warn">⚠</span>' : '') + '</td>') +
                         '<td>' + ttFmt(c.start) + '</td>' +
                         '<td>' + ttFmt(c.end) + '</td>' +
                         (clean ? '<td>' + r.dur + '分</td>' : '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>') +
