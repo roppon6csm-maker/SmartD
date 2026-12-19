@@ -728,13 +728,14 @@
         body.tt-share #sd-global-notice { display: none !important; }
         #view-timetable.tt-share .tt-table { table-layout: fixed; }
         #view-timetable.tt-share .tt-table th:nth-child(1) { width: 0; }
-        #view-timetable.tt-share .tt-table th:nth-child(2) { width: 8%; }
-        #view-timetable.tt-share .tt-table th:nth-child(3) { width: 13%; }
-        #view-timetable.tt-share .tt-table th:nth-child(4) { width: 13%; }
-        #view-timetable.tt-share .tt-table th:nth-child(5) { width: 10%; }
-        #view-timetable.tt-share .tt-table th:nth-child(6) { width: 30%; }
-        #view-timetable.tt-share .tt-table th:nth-child(7) { width: 13%; }
-        #view-timetable.tt-share .tt-table th:nth-child(8) { width: 13%; }
+        #view-timetable.tt-share .tt-table th:nth-child(2) { width: 7%; }
+        #view-timetable.tt-share .tt-table th:nth-child(3) { width: 12%; }
+        #view-timetable.tt-share .tt-table th:nth-child(4) { width: 12%; }
+        #view-timetable.tt-share .tt-table th:nth-child(5) { width: 9%; }
+        #view-timetable.tt-share .tt-table th:nth-child(6) { width: 24%; }
+        #view-timetable.tt-share .tt-table th:nth-child(7) { width: 9%; }
+        #view-timetable.tt-share .tt-table th:nth-child(8) { width: 13.5%; }
+        #view-timetable.tt-share .tt-table th:nth-child(9) { width: 13.5%; }
         #view-timetable.tt-share td.tt-name { min-width: 0; }
         #view-timetable.tt-share td.tt-name .tt-tap { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
         #view-timetable.tt-share .tt-fixed-tag { display: none; }
@@ -766,7 +767,7 @@
                 <button id="tab-timetable" class="nav-tab" onclick="switchView('timetable')">タイテ</button>
                 <button id="tab-settings" class="nav-tab" onclick="switchView('settings')">設定</button>
             </div>
-            <div class="version-tag">ver.0.3.23</div>
+            <div class="version-tag">ver.0.3.24</div>
         </div>
     </header>
     <div id="sd-global-notice" style="display:none; background:#fff8e1; border-bottom:1px solid #e8b93c; color:#5c4303; padding:8px 10px; font-size:12px; line-height:1.5; align-items:center; gap:8px;">
@@ -961,6 +962,7 @@
                         <th>出演<br>終了</th>
                         <th>時間</th>
                         <th>出演者名</th>
+                        <th>物販<br>エリア</th>
                         <th>物販<br>開始</th>
                         <th>物販<br>終了</th>
                         <th class="tt-req">要望</th>
@@ -2367,7 +2369,7 @@
             const viols = ttViolations(comp);
             const violRows = new Set(viols.map(v => v.i));
             if (!comp.length) {
-                body.innerHTML = '<tr><td colspan="9" style="padding:14px; color:#718096;">まだタイテがありません。「タイテ作成」を押すと、出演者タブの内容から組み立てます。</td></tr>';
+                body.innerHTML = '<tr><td colspan="10" style="padding:14px; color:#718096;">まだタイテがありません。「タイテ作成」を押すと、出演者タブの内容から組み立てます。</td></tr>';
             } else {
                 const mergeSpan = {};
                 const mergeSkip = new Set();
@@ -2397,6 +2399,7 @@
                     const durList = [5, 10, 15, 20, 25, 30, 40, 50, 60];
                     if (!durList.includes(r.dur)) { durList.push(r.dur); durList.sort((a, b) => a - b); }
                     const opts = durList.map(v => '<option value="' + v + '"' + (v === r.dur ? ' selected' : '') + '>' + v + '分</option>').join('');
+                    const areaOpts = ['', 'A', 'B', 'C', 'D', 'E', 'F'].map(v => '<option value="' + v + '"' + (v === (r.area || '') ? ' selected' : '') + '>' + v + '</option>').join('');
                     const reqShort = req ? escapeHtml(req.slice(0, 6)) + '…' : '';
                     return '<tr data-tt-idx="' + i + '" class="' + (r.fixed ? 'tt-fixed-row' : '') + (isPerf ? '' : ' tt-special-row') + (ttGuideMode && ttGuideBands.has(i) ? ' tt-band' : '') + '">' +
                         '<td class="tt-drag' + (r.fixed ? ' tt-drag-fixed' : '') + '" data-drag="' + i + '">≡</td>' +
@@ -2405,6 +2408,7 @@
                         '<td>' + ttFmt(c.end) + '</td>' +
                         (clean ? '<td>' + r.dur + '分</td>' : '<td><select onchange="ttSetDur(' + i + ', this.value)">' + opts + '</select></td>') +
                         '<td class="tt-name"><span class="tt-tap" onclick="ttOpenActions(' + i + ')">' + escapeHtml(nameLabel) + '</span>' + (r.fixed ? '<span class="tt-fixed-tag">固定</span>' : '') + '</td>' +
+                        (c.salesStart === null ? '<td>-</td>' : clean ? '<td>' + (r.area || '') + '</td>' : '<td><select onchange="ttSetArea(' + i + ', this.value)">' + areaOpts + '</select></td>') +
                         '<td>' + (c.salesStart !== null ? '<span class="tt-tap" onclick="ttOpenGap(' + i + ')">' + ttFmt(c.salesStart) + '</span>' : '-') + '</td>' +
                         '<td>' + (c.salesEnd !== null ? ttFmt(c.salesEnd) : '-') + '</td>' +
                         '<td class="tt-req">' + (req ? '<span class="tt-tap" onclick="ttOpenReq(' + i + ')">' + reqShort + '</span>' : '') + '</td>' +
@@ -2446,6 +2450,12 @@
             if (!ttRows[i]) return;
             ttRows[i].dur = parseInt(v, 10) || 20;
             ttSave(); renderTimetable();
+        }
+        function ttSetArea(i, v) {
+            ttLoad();
+            if (!ttRows[i]) return;
+            ttRows[i].area = v || '';
+            ttSave();
         }
         const TT_TITLE_KEY = 'sd_tt_share_title';
         const TT_TITLE_DEFAULT = '12/20(日)アイドルハッピーボックス19 ファイナル 仮タイテ（公開不可）';
@@ -2702,6 +2712,7 @@
                 let line = ttFmt(c.start) + ' ' + c.row.name + ' ' + (c.row.dur || 20) + '分';
                 const g = ttRowGap(c.row);
                 if (c.row.kind === 'perf' && g !== 20) line += ' 空き' + g + '分';
+                if (c.row.area) line += ' エリア' + c.row.area;
                 return line;
             }).join('\n');
         }
@@ -2709,9 +2720,9 @@
             const errors = [];
             const parsed = [];
             text.split(/\r?\n/).map(s => s.trim()).filter(s => s.length > 0).forEach((line, li) => {
-                const m = line.match(/^(\d{1,2}):(\d{2})\s+(.+?)\s+(\d+)\s*分(?:\s+空き\s*(\d+)\s*分)?$/);
+                const m = line.match(/^(\d{1,2}):(\d{2})\s+(.+?)\s+(\d+)\s*分(?:\s+空き\s*(\d+)\s*分)?(?:\s+エリア\s*([A-F]))?$/);
                 if (!m) { errors.push((li + 1) + '行目：書式が読めませんでした'); return; }
-                parsed.push({ startMin: parseInt(m[1]) * 60 + parseInt(m[2]), name: m[3].trim(), dur: parseInt(m[4]), gap: m[5] ? parseInt(m[5]) : 20 });
+                parsed.push({ startMin: parseInt(m[1]) * 60 + parseInt(m[2]), name: m[3].trim(), dur: parseInt(m[4]), gap: m[5] ? parseInt(m[5]) : 20, area: m[6] || '' });
             });
             if (errors.length > 0) return { rows: null, errors: errors };
             const occCount = {};
@@ -2721,7 +2732,7 @@
                 const a = appState.artists.find(x => x.artist === p.name);
                 if (!a) { errors.push('「' + p.name + '」が見つかりません'); return; }
                 occCount[a.uid] = (occCount[a.uid] || 0) + 1;
-                rows.push({ kind: 'perf', uid: a.uid, name: a.artist, occ: occCount[a.uid], dur: p.dur, gap: p.gap, fixed: false, startMin: null, _st: p.startMin });
+                rows.push({ kind: 'perf', uid: a.uid, name: a.artist, occ: occCount[a.uid], dur: p.dur, gap: p.gap, area: p.area || '', fixed: false, startMin: null, _st: p.startMin });
             });
             if (errors.length > 0) return { rows: null, errors: errors };
             let cursor = TT_START_MIN;
